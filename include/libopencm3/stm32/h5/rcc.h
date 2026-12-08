@@ -647,6 +647,14 @@ void rcc_set_peripheral_clk_sel(uintptr_t periph, uint32_t sel);
  */
 uint32_t rcc_get_usart_clk_freq(uintptr_t usart);
 
+/**
+ * Frequency of a timer's kernel clock (TIM1-TIM17): the AHB clock, or a
+ * multiple of its APB clock, depending on the APB prescaler and
+ * RCC_CFGR1_TIMPRE. Read from the registers, relative to rcc_ahb_frequency.
+ * @param timer timer base address
+ */
+uint32_t rcc_get_timer_clk_freq(uintptr_t timer);
+
 /** Select the USB kernel clock, an RCC_CCIPR4_USBSEL_xxx value. */
 void rcc_set_usb_clksel(uint32_t sel);
 

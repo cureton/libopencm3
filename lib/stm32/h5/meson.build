@@ -40,6 +40,7 @@ libstm32h5_sources = files(
 	'flash.c',
 	'pwr.c',
 	'rcc.c',
+	'timer.c',
 )
 
 libstm32h5_compile_args = [
@@ -62,6 +63,7 @@ libstm32h5 = static_library(
 		libstm32_rcc_sources,
 		libstm32_usart_fifos_sources,
 		libstm32_usart_v2_sources,
+		libstm32_timer_sources,
 	],
 	c_args: libstm32h5_compile_args,
 	include_directories: common_includes,
