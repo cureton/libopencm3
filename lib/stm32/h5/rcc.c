@@ -425,6 +425,47 @@ void rcc_clock_setup_pll(const struct rcc_clock_config *config)
 	rcc_apb3_frequency = apb_frequency(ahb, config->ppre3);
 }
 
+uint32_t rcc_get_timer_clk_freq(uintptr_t timer)
+{
+	uint32_t shift;
+
+	switch (timer) {
+	case TIM1_BASE:
+	case TIM8_BASE:
+	case TIM15_BASE:
+	case TIM16_BASE:
+	case TIM17_BASE:
+		shift = RCC_CFGR2_PPRE2_SHIFT;
+		break;
+	case TIM2_BASE:
+	case TIM3_BASE:
+	case TIM4_BASE:
+	case TIM5_BASE:
+	case TIM6_BASE:
+	case TIM7_BASE:
+	case TIM12_BASE:
+	case TIM13_BASE:
+	case TIM14_BASE:
+		shift = RCC_CFGR2_PPRE1_SHIFT;
+		break;
+	default:
+		return 0;
+	}
+
+	const uint32_t ppre = (RCC_CFGR2 >> shift) & RCC_CFGR2_PPRE_MASK;
+	const uint32_t div = ppre < RCC_CFGR2_PPRE_DIV2 ? 1U : 1U << (ppre - 3U);
+
+	/*
+	 * The timers run at the AHB clock while the APB divider is at most 2
+	 * (TIMPRE clear) or 4 (TIMPRE set), and at 2 or 4 times the APB clock
+	 * beyond that.
+	 */
+	if (RCC_CFGR1 & RCC_CFGR1_TIMPRE) {
+		return div <= 4 ? rcc_ahb_frequency : 4 * (rcc_ahb_frequency / div);
+	}
+	return div <= 2 ? rcc_ahb_frequency : 2 * (rcc_ahb_frequency / div);
+}
+
 void rcc_set_usb_clksel(uint32_t sel)
 {
 	RCC_CCIPR4 = (RCC_CCIPR4 & ~(RCC_CCIPR4_USBSEL_MASK << RCC_CCIPR4_USBSEL_SHIFT)) |
