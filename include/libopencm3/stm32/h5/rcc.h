@@ -238,6 +238,34 @@
 #define RCC_PLLFRACR_PLLFRACN_SHIFT	3
 #define RCC_PLLFRACR_PLLFRACN_MASK	0x1FFFU
 
+/* --- RCC_CCIPR1/2/3 values: U(S)ART kernel clocks ------------------------ */
+
+#define RCC_CCIPR1_USART10SEL_SHIFT	27
+#define RCC_CCIPR1_UART9SEL_SHIFT	24
+#define RCC_CCIPR1_UART8SEL_SHIFT	21
+#define RCC_CCIPR1_UART7SEL_SHIFT	18
+#define RCC_CCIPR1_USART6SEL_SHIFT	15
+#define RCC_CCIPR1_UART5SEL_SHIFT	12
+#define RCC_CCIPR1_UART4SEL_SHIFT	9
+#define RCC_CCIPR1_USART3SEL_SHIFT	6
+#define RCC_CCIPR1_USART2SEL_SHIFT	3
+#define RCC_CCIPR1_USART1SEL_SHIFT	0
+#define RCC_CCIPR2_UART12SEL_SHIFT	4
+#define RCC_CCIPR2_USART11SEL_SHIFT	0
+#define RCC_CCIPR3_LPUART1SEL_SHIFT	24
+#define RCC_CCIPR_USARTSEL_MASK		0x7U
+/** @defgroup rcc_ccipr_usartsel U(S)ART kernel clock source
+ * @{*/
+/** The bus clock: PCLK2 for USART1, PCLK3 for LPUART1, PCLK1 for the rest. */
+#define RCC_CCIPR_USARTSEL_PCLK		0x0U
+#define RCC_CCIPR_USARTSEL_PLL2Q	0x1U
+/** Not on the STM32H503, which has no PLL3. */
+#define RCC_CCIPR_USARTSEL_PLL3Q	0x2U
+#define RCC_CCIPR_USARTSEL_HSI		0x3U
+#define RCC_CCIPR_USARTSEL_CSI		0x4U
+#define RCC_CCIPR_USARTSEL_LSE		0x5U
+/**@}*/
+
 /* --- RCC_CCIPR4 values --------------------------------------------------- */
 
 #define RCC_CCIPR4_I3C1SEL_SHIFT	24
@@ -296,6 +324,7 @@
 
 #define RCC_HSI_FREQUENCY		64000000U
 #define RCC_CSI_FREQUENCY		4000000U
+#define RCC_LSE_FREQUENCY		32768U
 #define RCC_HSI48_FREQUENCY		48000000U
 
 /* --- Variable definitions ------------------------------------------------ */
@@ -603,6 +632,20 @@ void rcc_set_ppre3(uint32_t ppre);
  * rcc_ahb_frequency and the rcc_apbN_frequency variables.
  */
 void rcc_clock_setup_pll(const struct rcc_clock_config *config);
+
+/**
+ * Select a peripheral's kernel clock.
+ * @param periph peripheral base address; U(S)ARTs and LPUART1 are supported
+ * @param sel @ref rcc_ccipr_usartsel
+ */
+void rcc_set_peripheral_clk_sel(uintptr_t periph, uint32_t sel);
+
+/**
+ * Frequency of a U(S)ART's kernel clock, from its clock selection.
+ * PLL-derived clocks use the HSE frequency given to rcc_clock_setup_pll().
+ * @param usart U(S)ART or LPUART1 base address
+ */
+uint32_t rcc_get_usart_clk_freq(uintptr_t usart);
 
 /** Select the USB kernel clock, an RCC_CCIPR4_USBSEL_xxx value. */
 void rcc_set_usb_clksel(uint32_t sel);

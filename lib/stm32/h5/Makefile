@@ -41,6 +41,7 @@ OBJS += flash_common_all.o flash.o
 OBJS += gpio_common_all.o gpio_common_f0234.o
 OBJS += pwr.o
 OBJS += rcc.o rcc_common_all.o
+OBJS += usart_common_all.o usart_common_v2.o usart_common_fifos.o
 
 OBJS += usb.o usb_standard.o usb_control.o usb_msc.o
 OBJS += usb_hid.o usb_bos.o usb_microsoft.o

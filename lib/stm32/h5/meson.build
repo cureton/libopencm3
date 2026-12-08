@@ -60,6 +60,8 @@ libstm32h5 = static_library(
 		libstm32_flash_sources,
 		libstm32_gpio_f0234_sources,
 		libstm32_rcc_sources,
+		libstm32_usart_fifos_sources,
+		libstm32_usart_v2_sources,
 	],
 	c_args: libstm32h5_compile_args,
 	include_directories: common_includes,
