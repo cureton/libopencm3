@@ -344,12 +344,12 @@
 #define RCC_CCIPR5_ADCDACSEL_HSI	0x4U
 #define RCC_CCIPR5_ADCDACSEL_CSI	0x5U
 /**@}*/
-#define RCC_CCIPR5_DACSEL_SHIFT		3
-#define RCC_CCIPR5_DACSEL_MASK		0x1U
-/** @defgroup rcc_ccipr5_dacsel DAC sample-and-hold (low-power) clock source
+#define RCC_CCIPR5_DAC1SEL_SHIFT		3
+#define RCC_CCIPR5_DAC1SEL_MASK		0x1U
+/** @defgroup rcc_ccipr5_dac1sel DAC sample-and-hold (low-power) clock source
  * @{*/
-#define RCC_CCIPR5_DACSEL_LSE		0x0U
-#define RCC_CCIPR5_DACSEL_LSI		0x1U
+#define RCC_CCIPR5_DAC1SEL_LSE		0x0U
+#define RCC_CCIPR5_DAC1SEL_LSI		0x1U
 /**@}*/
 
 #define RCC_CCIPR5_CKPERSEL_SHIFT	30
@@ -725,7 +725,7 @@ void rcc_clock_setup_pll(const struct rcc_clock_config *config);
  *	sample-and-hold clock)
  * @param sel @ref rcc_ccipr_usartsel, @ref rcc_ccipr4_i2csel,
  *	@ref rcc_ccipr3_spi123sel, @ref rcc_ccipr3_spi456sel,
- *	@ref rcc_ccipr5_adcdacsel or @ref rcc_ccipr5_dacsel
+ *	@ref rcc_ccipr5_adcdacsel or @ref rcc_ccipr5_dac1sel
  */
 void rcc_set_peripheral_clk_sel(uintptr_t periph, uint32_t sel);
 
