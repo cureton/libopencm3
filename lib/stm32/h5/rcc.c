@@ -29,6 +29,7 @@
 #include <libopencm3/stm32/rcc.h>
 #include <libopencm3/stm32/pwr.h>
 #include <libopencm3/stm32/flash.h>
+#include <libopencm3/stm32/dbgmcu.h>
 
 /* After reset: HSI / 2 = 32 MHz, no prescalers. */
 uint32_t rcc_ahb_frequency = RCC_HSI_FREQUENCY / 2;
@@ -429,77 +430,113 @@ void rcc_clock_setup_pll(const struct rcc_clock_config *config)
 	rcc_apb3_frequency = apb_frequency(ahb, config->ppre3);
 }
 
-/* Where a U(S)ART's clock selection field lives. */
-static bool usart_clksel_field(uintptr_t usart, volatile uint32_t **reg,
-			       uint32_t *shift)
+/* Where a peripheral's kernel clock selection field lives. */
+static bool clksel_field(uintptr_t periph, volatile uint32_t **reg,
+			 uint32_t *shift, uint32_t *mask)
 {
 	static const struct {
 		uintptr_t base;
 		volatile uint32_t *reg;
 		uint8_t shift;
+		uint8_t mask;
 	} fields[] = {
-		{ USART1_BASE, &RCC_CCIPR1, RCC_CCIPR1_USART1SEL_SHIFT },
-		{ USART2_BASE, &RCC_CCIPR1, RCC_CCIPR1_USART2SEL_SHIFT },
-		{ USART3_BASE, &RCC_CCIPR1, RCC_CCIPR1_USART3SEL_SHIFT },
-		{ UART4_BASE, &RCC_CCIPR1, RCC_CCIPR1_UART4SEL_SHIFT },
-		{ UART5_BASE, &RCC_CCIPR1, RCC_CCIPR1_UART5SEL_SHIFT },
-		{ USART6_BASE, &RCC_CCIPR1, RCC_CCIPR1_USART6SEL_SHIFT },
-		{ UART7_BASE, &RCC_CCIPR1, RCC_CCIPR1_UART7SEL_SHIFT },
-		{ UART8_BASE, &RCC_CCIPR1, RCC_CCIPR1_UART8SEL_SHIFT },
-		{ UART9_BASE, &RCC_CCIPR1, RCC_CCIPR1_UART9SEL_SHIFT },
-		{ USART10_BASE, &RCC_CCIPR1, RCC_CCIPR1_USART10SEL_SHIFT },
-		{ USART11_BASE, &RCC_CCIPR2, RCC_CCIPR2_USART11SEL_SHIFT },
-		{ UART12_BASE, &RCC_CCIPR2, RCC_CCIPR2_UART12SEL_SHIFT },
-		{ LPUART1_BASE, &RCC_CCIPR3, RCC_CCIPR3_LPUART1SEL_SHIFT },
+		{ USART1_BASE, &RCC_CCIPR1, RCC_CCIPR1_USART1SEL_SHIFT, RCC_CCIPR_USARTSEL_MASK },
+		{ USART2_BASE, &RCC_CCIPR1, RCC_CCIPR1_USART2SEL_SHIFT, RCC_CCIPR_USARTSEL_MASK },
+		{ USART3_BASE, &RCC_CCIPR1, RCC_CCIPR1_USART3SEL_SHIFT, RCC_CCIPR_USARTSEL_MASK },
+		{ UART4_BASE, &RCC_CCIPR1, RCC_CCIPR1_UART4SEL_SHIFT, RCC_CCIPR_USARTSEL_MASK },
+		{ UART5_BASE, &RCC_CCIPR1, RCC_CCIPR1_UART5SEL_SHIFT, RCC_CCIPR_USARTSEL_MASK },
+		{ USART6_BASE, &RCC_CCIPR1, RCC_CCIPR1_USART6SEL_SHIFT, RCC_CCIPR_USARTSEL_MASK },
+		{ UART7_BASE, &RCC_CCIPR1, RCC_CCIPR1_UART7SEL_SHIFT, RCC_CCIPR_USARTSEL_MASK },
+		{ UART8_BASE, &RCC_CCIPR1, RCC_CCIPR1_UART8SEL_SHIFT, RCC_CCIPR_USARTSEL_MASK },
+		{ UART9_BASE, &RCC_CCIPR1, RCC_CCIPR1_UART9SEL_SHIFT, RCC_CCIPR_USARTSEL_MASK },
+		{ USART10_BASE, &RCC_CCIPR1, RCC_CCIPR1_USART10SEL_SHIFT, RCC_CCIPR_USARTSEL_MASK },
+		{ USART11_BASE, &RCC_CCIPR2, RCC_CCIPR2_USART11SEL_SHIFT, RCC_CCIPR_USARTSEL_MASK },
+		{ UART12_BASE, &RCC_CCIPR2, RCC_CCIPR2_UART12SEL_SHIFT, RCC_CCIPR_USARTSEL_MASK },
+		{ LPUART1_BASE, &RCC_CCIPR3, RCC_CCIPR3_LPUART1SEL_SHIFT, RCC_CCIPR_USARTSEL_MASK },
+		{ I2C1_BASE, &RCC_CCIPR4, RCC_CCIPR4_I2C1SEL_SHIFT, RCC_CCIPR4_I2CSEL_MASK },
+		{ I2C2_BASE, &RCC_CCIPR4, RCC_CCIPR4_I2C2SEL_SHIFT, RCC_CCIPR4_I2CSEL_MASK },
+		{ I2C3_BASE, &RCC_CCIPR4, RCC_CCIPR4_I2C3SEL_SHIFT, RCC_CCIPR4_I2CSEL_MASK },
+		{ I2C4_BASE, &RCC_CCIPR4, RCC_CCIPR4_I2C4SEL_SHIFT, RCC_CCIPR4_I2CSEL_MASK },
 	};
 
 	for (unsigned i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) {
-		if (fields[i].base == usart) {
+		if (fields[i].base == periph) {
 			*reg = fields[i].reg;
 			*shift = fields[i].shift;
+			*mask = fields[i].mask;
 			return true;
 		}
 	}
 	return false;
 }
 
+/* The selected source for a peripheral, or -1 if it has no selection. */
+static int clksel(uintptr_t periph)
+{
+	volatile uint32_t *reg;
+	uint32_t shift, mask;
+
+	if (!clksel_field(periph, &reg, &shift, &mask)) {
+		return -1;
+	}
+	return (*reg >> shift) & mask;
+}
+
 void rcc_set_peripheral_clk_sel(uintptr_t periph, uint32_t sel)
 {
 	volatile uint32_t *reg;
-	uint32_t shift;
+	uint32_t shift, mask;
 
-	if (usart_clksel_field(periph, &reg, &shift)) {
-		*reg = (*reg & ~(RCC_CCIPR_USARTSEL_MASK << shift)) |
-		       ((sel & RCC_CCIPR_USARTSEL_MASK) << shift);
+	if (clksel_field(periph, &reg, &shift, &mask)) {
+		*reg = (*reg & ~(mask << shift)) | ((sel & mask) << shift);
 	}
 }
 
-/* Q output of a PLL (0 = PLL1), from the registers; 0 when not running. */
-static uint32_t pll_q_frequency(unsigned n)
+/*
+ * An output of a PLL (0 = PLL1), from the registers: div_shift picks the
+ * P, Q or R divider and enable its output enable bit. 0 when not running.
+ */
+static uint32_t pll_output_frequency(unsigned n, uint32_t div_shift,
+				     uint32_t enable)
 {
 	const uint32_t cfgr = RCC_PLLCFGR(n);
 	const uint32_t divr = RCC_PLLDIVR(n);
 	const uint32_t m = (cfgr >> RCC_PLLCFGR_PLLM_SHIFT) & RCC_PLLCFGR_PLLM_MASK;
 
-	if (!(cfgr & RCC_PLLCFGR_PLLQEN) || !m) {
+	if (!(cfgr & enable) || !m) {
 		return 0;
 	}
 	const uint64_t vco =
 		(uint64_t)pll_input_frequency((cfgr >> RCC_PLLCFGR_PLLSRC_SHIFT) &
 					      RCC_PLLCFGR_PLLSRC_MASK, hse_hz) *
 		(((divr >> RCC_PLLDIVR_PLLN_SHIFT) & RCC_PLLDIVR_PLLN_MASK) + 1U) / m;
-	return vco / (((divr >> RCC_PLLDIVR_PLLQ_SHIFT) & RCC_PLLDIVR_PLLPQR_MASK) + 1U);
+	return vco / (((divr >> div_shift) & RCC_PLLDIVR_PLLPQR_MASK) + 1U);
+}
+
+static uint32_t pll_q_frequency(unsigned n)
+{
+	return pll_output_frequency(n, RCC_PLLDIVR_PLLQ_SHIFT, RCC_PLLCFGR_PLLQEN);
+}
+
+static uint32_t pll_r_frequency(unsigned n)
+{
+	return pll_output_frequency(n, RCC_PLLDIVR_PLLR_SHIFT, RCC_PLLCFGR_PLLREN);
+}
+
+static uint32_t hsi_ker_frequency(void)
+{
+	return RCC_HSI_FREQUENCY >> ((RCC_CR >> RCC_CR_HSIDIV_SHIFT) & RCC_CR_HSIDIV_MASK);
+}
+
+/* The STM32H503 has no PLL3; its kernel clock muxes use PLL2 instead. */
+static bool has_pll3(void)
+{
+	return (DBGMCU_IDCODE & DBGMCU_IDCODE_DEV_ID_MASK) != 0x474U;
 }
 
 uint32_t rcc_get_usart_clk_freq(uintptr_t usart)
 {
-	volatile uint32_t *reg;
-	uint32_t shift;
-
-	if (!usart_clksel_field(usart, &reg, &shift)) {
-		return 0;
-	}
-	switch ((*reg >> shift) & RCC_CCIPR_USARTSEL_MASK) {
+	switch (clksel(usart)) {
 	case RCC_CCIPR_USARTSEL_PCLK:
 		if (usart == USART1_BASE) {
 			return rcc_apb2_frequency;
@@ -513,8 +550,7 @@ uint32_t rcc_get_usart_clk_freq(uintptr_t usart)
 	case RCC_CCIPR_USARTSEL_PLL3Q:
 		return pll_q_frequency(2);
 	case RCC_CCIPR_USARTSEL_HSI:
-		return RCC_HSI_FREQUENCY >>
-		       ((RCC_CR >> RCC_CR_HSIDIV_SHIFT) & RCC_CR_HSIDIV_MASK);
+		return hsi_ker_frequency();
 	case RCC_CCIPR_USARTSEL_CSI:
 		return RCC_CSI_FREQUENCY;
 	case RCC_CCIPR_USARTSEL_LSE:
@@ -563,6 +599,25 @@ uint32_t rcc_get_timer_clk_freq(uintptr_t timer)
 		return div <= 4 ? rcc_ahb_frequency : 4 * (rcc_ahb_frequency / div);
 	}
 	return div <= 2 ? rcc_ahb_frequency : 2 * (rcc_ahb_frequency / div);
+}
+
+uint32_t rcc_get_i2c_clk_freq(uintptr_t i2c)
+{
+	switch (clksel(i2c)) {
+	case RCC_CCIPR4_I2CSEL_PCLK:
+		if (i2c == I2C3_BASE || i2c == I2C4_BASE) {
+			return rcc_apb3_frequency;
+		}
+		return rcc_apb1_frequency;
+	case RCC_CCIPR4_I2CSEL_PLL3R:
+		return pll_r_frequency(has_pll3() ? 2 : 1);
+	case RCC_CCIPR4_I2CSEL_HSI:
+		return hsi_ker_frequency();
+	case RCC_CCIPR4_I2CSEL_CSI:
+		return RCC_CSI_FREQUENCY;
+	default:
+		return 0;
+	}
 }
 
 void rcc_set_usb_clksel(uint32_t sel)

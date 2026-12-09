@@ -274,6 +274,15 @@
 #define RCC_CCIPR4_I2C2SEL_SHIFT	18
 #define RCC_CCIPR4_I2C1SEL_SHIFT	16
 #define RCC_CCIPR4_I2CSEL_MASK		0x3U
+/** @defgroup rcc_ccipr4_i2csel I2C kernel clock source
+ * @{*/
+/** The bus clock: PCLK1 for I2C1/2, PCLK3 for I2C3/4. */
+#define RCC_CCIPR4_I2CSEL_PCLK		0x0U
+/** PLL3R on parts with PLL3, PLL2R on the STM32H503. */
+#define RCC_CCIPR4_I2CSEL_PLL3R		0x1U
+#define RCC_CCIPR4_I2CSEL_HSI		0x2U
+#define RCC_CCIPR4_I2CSEL_CSI		0x3U
+/**@}*/
 #define RCC_CCIPR4_SDMMC2SEL		(1U << 7)
 #define RCC_CCIPR4_SDMMC1SEL		(1U << 6)
 #define RCC_CCIPR4_USBSEL_SHIFT		4
@@ -635,8 +644,8 @@ void rcc_clock_setup_pll(const struct rcc_clock_config *config);
 
 /**
  * Select a peripheral's kernel clock.
- * @param periph peripheral base address; U(S)ARTs and LPUART1 are supported
- * @param sel @ref rcc_ccipr_usartsel
+ * @param periph peripheral base address: a U(S)ART, LPUART1 or I2C
+ * @param sel @ref rcc_ccipr_usartsel or @ref rcc_ccipr4_i2csel
  */
 void rcc_set_peripheral_clk_sel(uintptr_t periph, uint32_t sel);
 
@@ -654,6 +663,13 @@ uint32_t rcc_get_usart_clk_freq(uintptr_t usart);
  * @param timer timer base address
  */
 uint32_t rcc_get_timer_clk_freq(uintptr_t timer);
+
+/**
+ * Frequency of an I2C's kernel clock, from its clock selection.
+ * PLL-derived clocks use the HSE frequency given to rcc_clock_setup_pll().
+ * @param i2c I2C base address
+ */
+uint32_t rcc_get_i2c_clk_freq(uintptr_t i2c);
 
 /** Select the USB kernel clock, an RCC_CCIPR4_USBSEL_xxx value. */
 void rcc_set_usb_clksel(uint32_t sel);
