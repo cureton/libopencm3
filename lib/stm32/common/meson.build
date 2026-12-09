@@ -132,6 +132,7 @@ libstm32_spi_v2_sources = [
 	libstm32_spi_sources,
 	files('spi_common_v2.c'),
 ]
+libstm32_spi_v3_sources = files('spi_common_v3.c')
 libstm32_timer_sources = files('timer_common_all.c')
 libstm32_timer_f0234_sources = [
 	libstm32_timer_sources,

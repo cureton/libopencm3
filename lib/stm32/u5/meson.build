@@ -41,7 +41,6 @@ libstm32u5_sources = files(
 	'flash.c',
 	'pwr.c',
 	'rcc.c',
-	'spi.c',
 	'timer.c',
 )
 
@@ -69,6 +68,7 @@ libstm32u5 = static_library(
 		libstm32_i2c_v2_sources,
 		libstm32_iwdg_sources,
 		libstm32_rcc_sources,
+		libstm32_spi_v3_sources,
 		libstm32_timer_sources,
 		libstm32_usart_v2_sources,
 		usb_stm32u5_sources,
