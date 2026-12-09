@@ -36,7 +36,6 @@ stm32u5_cm3 = declare_dependency(
 
 # Sources specific to the H7 series
 libstm32u5_sources = files(
-	'dma.c',
 	'adc.c',
 	'flash.c',
 	'pwr.c',
@@ -61,6 +60,7 @@ libstm32u5 = static_library(
 		libstm32_crc_v2_sources,
 		libstm32_crs_sources,
 		libstm32_desig_v1_sources,
+		libstm32_dma_gpdma_sources,
 		libstm32_exti_sources,
 		libstm32_flash_sources,
 		libstm32_gpio_f0234_sources,

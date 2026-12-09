@@ -1,11 +1,11 @@
 /** @defgroup dma_file DMA peripheral API
  * @ingroup peripheral_apis
- * @brief DMA library for the general purpose multi-stream controller found in the U5 series.
+ * @brief DMA library for the GPDMA controller found in the STM32U5 and STM32H5 series.
  *
  * @author @htmlonly &copy; @endhtmlonly 2025
  * Rachel Mant <git@dragonmux.network>
  *
- * This library supports the PDMA controller in the STM32U5
+ * This library supports the GPDMA controller in the STM32U5 and STM32H5
  * series of ARM Cortex Microcontrollers by ST Microelectronics.
  *
  * Up to two DMA controllers are supported each with 8 streams, and each stream
