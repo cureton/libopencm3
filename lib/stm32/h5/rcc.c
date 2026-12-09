@@ -463,6 +463,8 @@ static bool clksel_field(uintptr_t periph, volatile uint32_t **reg,
 		{ SPI4_BASE, &RCC_CCIPR3, RCC_CCIPR3_SPI4SEL_SHIFT, RCC_CCIPR3_SPISEL_MASK },
 		{ SPI5_BASE, &RCC_CCIPR3, RCC_CCIPR3_SPI5SEL_SHIFT, RCC_CCIPR3_SPISEL_MASK },
 		{ SPI6_BASE, &RCC_CCIPR3, RCC_CCIPR3_SPI6SEL_SHIFT, RCC_CCIPR3_SPISEL_MASK },
+		{ ADC1_BASE, &RCC_CCIPR5, RCC_CCIPR5_ADCDACSEL_SHIFT, RCC_CCIPR5_ADCDACSEL_MASK },
+		{ ADC2_BASE, &RCC_CCIPR5, RCC_CCIPR5_ADCDACSEL_SHIFT, RCC_CCIPR5_ADCDACSEL_MASK },
 	};
 
 	for (unsigned i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) {
@@ -684,6 +686,28 @@ uint32_t rcc_get_spi_clk_freq(uintptr_t spi)
 		return RCC_CSI_FREQUENCY;
 	case RCC_CCIPR3_SPI456SEL_HSE:
 		return hse_hz;
+	default:
+		return 0;
+	}
+}
+
+uint32_t rcc_get_adc_clk_freq(uintptr_t adc)
+{
+	const uint32_t hpre = (RCC_CFGR2 >> RCC_CFGR2_HPRE_SHIFT) & RCC_CFGR2_HPRE_MASK;
+
+	switch (clksel(adc)) {
+	case RCC_CCIPR5_ADCDACSEL_HCLK:
+		return rcc_ahb_frequency;
+	case RCC_CCIPR5_ADCDACSEL_SYSCLK:
+		return rcc_ahb_frequency * rcc_get_div_from_hpre(hpre);
+	case RCC_CCIPR5_ADCDACSEL_PLL2R:
+		return pll_r_frequency(1);
+	case RCC_CCIPR5_ADCDACSEL_HSE:
+		return hse_hz;
+	case RCC_CCIPR5_ADCDACSEL_HSI:
+		return hsi_ker_frequency();
+	case RCC_CCIPR5_ADCDACSEL_CSI:
+		return RCC_CSI_FREQUENCY;
 	default:
 		return 0;
 	}

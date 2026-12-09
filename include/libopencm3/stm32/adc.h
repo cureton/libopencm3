@@ -40,6 +40,8 @@
 #       include <libopencm3/stm32/g0/adc.h>
 #elif defined(STM32G4)
 #       include <libopencm3/stm32/g4/adc.h>
+#elif defined(STM32H5)
+#       include <libopencm3/stm32/h5/adc.h>
 #elif defined(STM32U5)
 #       include <libopencm3/stm32/u5/adc.h>
 #else

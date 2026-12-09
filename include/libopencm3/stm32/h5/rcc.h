@@ -333,6 +333,18 @@
 
 /* --- RCC_CCIPR5 values --------------------------------------------------- */
 
+#define RCC_CCIPR5_ADCDACSEL_SHIFT	0
+#define RCC_CCIPR5_ADCDACSEL_MASK	0x7U
+/** @defgroup rcc_ccipr5_adcdacsel ADC and DAC kernel clock source
+ * @{*/
+#define RCC_CCIPR5_ADCDACSEL_HCLK	0x0U
+#define RCC_CCIPR5_ADCDACSEL_SYSCLK	0x1U
+#define RCC_CCIPR5_ADCDACSEL_PLL2R	0x2U
+#define RCC_CCIPR5_ADCDACSEL_HSE	0x3U
+#define RCC_CCIPR5_ADCDACSEL_HSI	0x4U
+#define RCC_CCIPR5_ADCDACSEL_CSI	0x5U
+/**@}*/
+
 #define RCC_CCIPR5_CKPERSEL_SHIFT	30
 #define RCC_CCIPR5_CKPERSEL_MASK	0x3U
 /** @defgroup rcc_ccipr5_ckpersel per_ck source
@@ -686,9 +698,11 @@ void rcc_clock_setup_pll(const struct rcc_clock_config *config);
 
 /**
  * Select a peripheral's kernel clock.
- * @param periph peripheral base address: a U(S)ART, LPUART1, I2C or SPI
+ * @param periph peripheral base address: a U(S)ART, LPUART1, I2C, SPI or
+ *	ADC (ADC1 and ADC2 share one selection, with the DAC)
  * @param sel @ref rcc_ccipr_usartsel, @ref rcc_ccipr4_i2csel,
- *	@ref rcc_ccipr3_spi123sel or @ref rcc_ccipr3_spi456sel
+ *	@ref rcc_ccipr3_spi123sel, @ref rcc_ccipr3_spi456sel or
+ *	@ref rcc_ccipr5_adcdacsel
  */
 void rcc_set_peripheral_clk_sel(uintptr_t periph, uint32_t sel);
 
@@ -721,6 +735,15 @@ uint32_t rcc_get_i2c_clk_freq(uintptr_t i2c);
  * @param spi SPI base address
  */
 uint32_t rcc_get_spi_clk_freq(uintptr_t spi);
+
+/**
+ * Frequency of the ADC kernel clock (the asynchronous ADC clock before the
+ * ADC_CCR prescaler), from its clock selection.
+ * PLL-derived and HSE clocks use the HSE frequency given to
+ * rcc_clock_setup_pll().
+ * @param adc ADC base address
+ */
+uint32_t rcc_get_adc_clk_freq(uintptr_t adc);
 
 /** Select per_ck, an optional SPI1/2/3 kernel clock: @ref rcc_ccipr5_ckpersel */
 void rcc_set_per_clksel(uint32_t sel);

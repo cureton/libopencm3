@@ -37,6 +37,7 @@ stm32h5_cm3 = declare_dependency(
 
 # Sources specific to the H5 series
 libstm32h5_sources = files(
+	'adc.c',
 	'flash.c',
 	'pwr.c',
 	'rcc.c',
@@ -56,6 +57,7 @@ libstm32h5 = static_library(
 	'opencm3_stm32h5',
 	[
 		libstm32h5_sources,
+		libstm32_adc_v2_multi_sources,
 		libstm32_crs_sources,
 		libstm32_desig_v1_sources,
 		libstm32_flash_sources,
