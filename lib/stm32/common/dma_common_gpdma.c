@@ -1,11 +1,11 @@
 /** @defgroup dma_file DMA peripheral API
  * @ingroup peripheral_apis
- * @brief DMA library for the general purpose multi-stream controller found in the U5 series.
+ * @brief DMA library for the GPDMA controller found in the STM32U5 and STM32H5 series.
  *
  * @author @htmlonly &copy; @endhtmlonly 2025
  * Rachel Mant <git@dragonmux.network>
  *
- * This library supports the PDMA controller in the STM32U5
+ * This library supports the GPDMA controller in the STM32U5 and STM32H5
  * series of ARM Cortex Microcontrollers by ST Microelectronics.
  *
  * Up to two DMA controllers are supported each with 8 streams, and each stream
@@ -151,6 +151,35 @@ void dma_set_transfer_complete_mode(const uintptr_t dma, const uint8_t channel, 
 {
 	const uint32_t temp32 = DMA_CTR2(dma, channel) & ~DMA_CxTR2_TCEM_MASK;
 	DMA_CTR2(dma, channel) = temp32 | (mode << DMA_CxTR2_TCEM_SHIFT);
+}
+
+/** @brief Set what each trigger hit releases
+
+A trigger only gates the channel once dma_set_trigger_polarity() selects an
+edge; the trigger is chosen with dma_trigger_select().
+
+@param[in] dma DMA controller base address
+@param[in] channel DMA channel number (@ref gpdma_ch_number)
+@param[in] mode Trigger mode (@ref dma_trigm)
+*/
+void dma_set_trigger_mode(const uintptr_t dma, const uint8_t channel, const uint8_t mode)
+{
+	const uint32_t temp32 = DMA_CTR2(dma, channel) & ~DMA_CxTR2_TRIGM_MASK;
+	DMA_CTR2(dma, channel) = temp32 | ((uint32_t)mode << DMA_CxTR2_TRIGM_SHIFT);
+}
+
+/** @brief Set the trigger polarity
+
+DMA_CxTR2_TRIGPOL_NONE (the reset value) ignores the trigger.
+
+@param[in] dma DMA controller base address
+@param[in] channel DMA channel number (@ref gpdma_ch_number)
+@param[in] polarity Trigger polarity (@ref dma_trigpol)
+*/
+void dma_set_trigger_polarity(const uintptr_t dma, const uint8_t channel, const uint8_t polarity)
+{
+	const uint32_t temp32 = DMA_CTR2(dma, channel) & ~DMA_CxTR2_TRIGPOL_MASK;
+	DMA_CTR2(dma, channel) = temp32 | ((uint32_t)polarity << DMA_CxTR2_TRIGPOL_SHIFT);
 }
 
 bool dma_set_source_burst(const uintptr_t dma, const uint8_t channel, const uint8_t burst)
