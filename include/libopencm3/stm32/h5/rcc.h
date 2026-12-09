@@ -371,11 +371,26 @@
 #define RCC_BDCR_RTCEN			(1U << 15)
 #define RCC_BDCR_RTCSEL_SHIFT		8
 #define RCC_BDCR_RTCSEL_MASK		0x3U
+/** @defgroup rcc_bdcr_rtcsel RTC clock source
+ * @{*/
+#define RCC_BDCR_RTCSEL_NONE		0x0U
+#define RCC_BDCR_RTCSEL_LSE		0x1U
+#define RCC_BDCR_RTCSEL_LSI		0x2U
+/** HSE divided by RTCPRE (rcc_set_rtc_hse_divider()) */
+#define RCC_BDCR_RTCSEL_HSE		0x3U
+/**@}*/
 #define RCC_BDCR_LSEEXT			(1U << 7)
 #define RCC_BDCR_LSECSSD		(1U << 6)
 #define RCC_BDCR_LSECSSON		(1U << 5)
 #define RCC_BDCR_LSEDRV_SHIFT		3
 #define RCC_BDCR_LSEDRV_MASK		0x3U
+/** @defgroup rcc_bdcr_lsedrv LSE oscillator drive
+ * @{*/
+#define RCC_BDCR_LSEDRV_LOW		0x0U
+#define RCC_BDCR_LSEDRV_MEDLOW		0x1U
+#define RCC_BDCR_LSEDRV_MEDHIGH		0x2U
+#define RCC_BDCR_LSEDRV_HIGH		0x3U
+/**@}*/
 #define RCC_BDCR_LSEBYP			(1U << 2)
 #define RCC_BDCR_LSERDY			(1U << 1)
 #define RCC_BDCR_LSEON			(1U << 0)
@@ -713,6 +728,38 @@ void rcc_clock_setup_pll(const struct rcc_clock_config *config);
  *	@ref rcc_ccipr5_adcdacsel or @ref rcc_ccipr5_dacsel
  */
 void rcc_set_peripheral_clk_sel(uintptr_t periph, uint32_t sel);
+
+/**
+ * Select the RTC clock: RCC_LSE, RCC_LSI or RCC_HSE (divided by
+ * rcc_set_rtc_hse_divider()). Needs the backup domain write protection off.
+ * The selection can only be changed again after rcc_backupdomain_reset().
+ */
+void rcc_set_rtc_clock_source(enum rcc_osc clk);
+/**
+ * Set the LSE oscillator drive (@ref rcc_bdcr_lsedrv) before rcc_osc_on(RCC_LSE).
+ * A backup domain reset sets it to low, which some crystals don't start
+ * with. Needs the backup domain write protection off.
+ */
+void rcc_set_lse_drive(uint32_t drive);
+/** Enable the RTC clock. Needs the backup domain write protection off. */
+void rcc_enable_rtc_clock(void);
+/** Disable the RTC clock. Needs the backup domain write protection off. */
+void rcc_disable_rtc_clock(void);
+/**
+ * Set the HSE divider for the RTC (RTCPRE): 2 to 63; 0 or 1 gives no clock.
+ * The result must be below 1 MHz.
+ */
+void rcc_set_rtc_hse_divider(uint8_t div);
+/**
+ * Reset the backup domain: the RTC, its clock selection, LSE, and the TAMP
+ * backup registers. Needs the backup domain write protection off.
+ *
+ * Warning: this also erases SRAM2 (0x20004000-0x20007FFF on the STM32H503),
+ * which is where the stack normally is, so the callers' stack frames are
+ * lost. Call it from a function that never returns and keeps nothing on the
+ * stack, such as early in main(), or with the stack in SRAM1.
+ */
+void rcc_backupdomain_reset(void);
 
 /**
  * Frequency of a U(S)ART's kernel clock, from its clock selection.

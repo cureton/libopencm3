@@ -686,4 +686,54 @@ void rcc_clock_setup_hsi48(void)
 	rcc_set_usb_clksel(RCC_CCIPR4_USBSEL_HSI48);
 }
 
+void rcc_set_rtc_clock_source(enum rcc_osc clk)
+{
+	uint32_t sel;
+
+	switch (clk) {
+	case RCC_LSE:
+		sel = RCC_BDCR_RTCSEL_LSE;
+		break;
+	case RCC_LSI:
+		sel = RCC_BDCR_RTCSEL_LSI;
+		break;
+	case RCC_HSE:
+		sel = RCC_BDCR_RTCSEL_HSE;
+		break;
+	default:
+		sel = RCC_BDCR_RTCSEL_NONE;
+		break;
+	}
+	RCC_BDCR = (RCC_BDCR & ~(RCC_BDCR_RTCSEL_MASK << RCC_BDCR_RTCSEL_SHIFT)) |
+		   (sel << RCC_BDCR_RTCSEL_SHIFT);
+}
+
+void rcc_set_lse_drive(uint32_t drive)
+{
+	RCC_BDCR = (RCC_BDCR & ~(RCC_BDCR_LSEDRV_MASK << RCC_BDCR_LSEDRV_SHIFT)) |
+		   ((drive & RCC_BDCR_LSEDRV_MASK) << RCC_BDCR_LSEDRV_SHIFT);
+}
+
+void rcc_enable_rtc_clock(void)
+{
+	RCC_BDCR |= RCC_BDCR_RTCEN;
+}
+
+void rcc_disable_rtc_clock(void)
+{
+	RCC_BDCR &= ~RCC_BDCR_RTCEN;
+}
+
+void rcc_set_rtc_hse_divider(uint8_t div)
+{
+	RCC_CFGR1 = (RCC_CFGR1 & ~(RCC_CFGR1_RTCPRE_MASK << RCC_CFGR1_RTCPRE_SHIFT)) |
+		    ((uint32_t)(div & RCC_CFGR1_RTCPRE_MASK) << RCC_CFGR1_RTCPRE_SHIFT);
+}
+
+void rcc_backupdomain_reset(void)
+{
+	RCC_BDCR |= RCC_BDCR_VSWRST;
+	RCC_BDCR &= ~RCC_BDCR_VSWRST;
+}
+
 /**@}*/
