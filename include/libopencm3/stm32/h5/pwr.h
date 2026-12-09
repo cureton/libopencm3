@@ -85,7 +85,7 @@
 #define PWR_VMCR_ALS_SHIFT		9
 #define PWR_VMCR_AVDEN			(1U << 8)
 #define PWR_VMCR_PLS_SHIFT		1
-#define PWR_VMCR_PVDEN			(1U << 0)
+#define PWR_VMCR_PVDE			(1U << 0)
 
 /* --- PWR_USBSCR values (not on the STM32H503) ---------------------------- */
 

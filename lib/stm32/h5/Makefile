@@ -39,6 +39,7 @@ OBJS += adc.o adc_common_v2.o adc_common_v2_multi.o
 OBJS += crs_common_all.o
 OBJS += dac_common_all.o dac_common_v2.o
 OBJS += dma_common_gpdma.o
+OBJS += rtc_common_v3.o
 OBJS += desig_common_all.o desig_common_v1.o
 OBJS += flash_common_all.o flash.o
 OBJS += gpio_common_all.o gpio_common_f0234.o

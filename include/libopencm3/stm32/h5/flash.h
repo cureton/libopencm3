@@ -83,7 +83,7 @@
 /* --- FLASH_OPTCR values -------------------------------------------------- */
 
 #define FLASH_OPTCR_SWAP_BANK		(1U << 31)
-#define FLASH_OPTCR_OPTSTART		(1U << 1)
+#define FLASH_OPTCR_OPTSTRT		(1U << 1)
 #define FLASH_OPTCR_OPTLOCK		(1U << 0)
 
 /* --- FLASH_NSSR values --------------------------------------------------- */
