@@ -331,6 +331,29 @@
 #define RCC_CCIPR4_OCTOSPISEL_SHIFT	0
 #define RCC_CCIPR4_OCTOSPISEL_MASK	0x3U
 
+/* --- RCC_CCIPR2 values: LPTIM kernel clocks ----------------------------- */
+
+#define RCC_CCIPR2_LPTIM6SEL_SHIFT	28
+#define RCC_CCIPR2_LPTIM5SEL_SHIFT	24
+#define RCC_CCIPR2_LPTIM4SEL_SHIFT	20
+#define RCC_CCIPR2_LPTIM3SEL_SHIFT	16
+#define RCC_CCIPR2_LPTIM2SEL_SHIFT	12
+#define RCC_CCIPR2_LPTIM1SEL_SHIFT	8
+#define RCC_CCIPR2_LPTIMSEL_MASK	0x7U
+/** @defgroup rcc_ccipr2_lptimsel LPTIM kernel clock source
+ * @{*/
+/** The bus clock: PCLK1 for LPTIM2, PCLK3 for the others. */
+#define RCC_CCIPR2_LPTIMSEL_PCLK	0x0U
+/** Doesn't clock the LPTIMs on the STM32H503 (erratum ES0561 2.2.9). */
+#define RCC_CCIPR2_LPTIMSEL_PLL2P	0x1U
+/** Not on the STM32H503, which has no PLL3. */
+#define RCC_CCIPR2_LPTIMSEL_PLL3R	0x2U
+#define RCC_CCIPR2_LPTIMSEL_LSE		0x3U
+#define RCC_CCIPR2_LPTIMSEL_LSI		0x4U
+/** per_ck, selected by rcc_set_per_clksel() */
+#define RCC_CCIPR2_LPTIMSEL_PER		0x5U
+/**@}*/
+
 /* --- RCC_CCIPR5 values --------------------------------------------------- */
 
 #define RCC_CCIPR5_ADCDACSEL_SHIFT	0
@@ -410,6 +433,8 @@
 #define RCC_HSI_FREQUENCY		64000000U
 #define RCC_CSI_FREQUENCY		4000000U
 #define RCC_LSE_FREQUENCY		32768U
+/** Typical: 31.4 to 32.6 kHz at 25 °C, 29.4 to 33.6 kHz over temperature. */
+#define RCC_LSI_FREQUENCY		32000U
 #define RCC_HSI48_FREQUENCY		48000000U
 
 /* --- Variable definitions ------------------------------------------------ */
@@ -791,6 +816,14 @@ uint32_t rcc_get_spi_clk_freq(uintptr_t spi);
  * @param adc ADC base address
  */
 uint32_t rcc_get_adc_clk_freq(uintptr_t adc);
+
+/**
+ * Frequency of an LPTIM's kernel clock, from its clock selection: nominal
+ * for the LSI, 0 for PLL2P on the STM32H503 (erratum). PLL-derived and HSE clocks use the HSE frequency given to
+ * rcc_clock_setup_pll().
+ * @param lptim LPTIM base address
+ */
+uint32_t rcc_get_lptimer_clk_freq(uintptr_t lptim);
 
 /** Select per_ck, an optional SPI1/2/3 kernel clock: @ref rcc_ccipr5_ckpersel */
 void rcc_set_per_clksel(uint32_t sel);

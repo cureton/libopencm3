@@ -466,6 +466,12 @@ static bool clksel_field(uintptr_t periph, volatile uint32_t **reg,
 		{ ADC1_BASE, &RCC_CCIPR5, RCC_CCIPR5_ADCDACSEL_SHIFT, RCC_CCIPR5_ADCDACSEL_MASK },
 		{ ADC2_BASE, &RCC_CCIPR5, RCC_CCIPR5_ADCDACSEL_SHIFT, RCC_CCIPR5_ADCDACSEL_MASK },
 		{ DAC1_BASE, &RCC_CCIPR5, RCC_CCIPR5_DAC1SEL_SHIFT, RCC_CCIPR5_DAC1SEL_MASK },
+		{ LPTIM1_BASE, &RCC_CCIPR2, RCC_CCIPR2_LPTIM1SEL_SHIFT, RCC_CCIPR2_LPTIMSEL_MASK },
+		{ LPTIM2_BASE, &RCC_CCIPR2, RCC_CCIPR2_LPTIM2SEL_SHIFT, RCC_CCIPR2_LPTIMSEL_MASK },
+		{ LPTIM3_BASE, &RCC_CCIPR2, RCC_CCIPR2_LPTIM3SEL_SHIFT, RCC_CCIPR2_LPTIMSEL_MASK },
+		{ LPTIM4_BASE, &RCC_CCIPR2, RCC_CCIPR2_LPTIM4SEL_SHIFT, RCC_CCIPR2_LPTIMSEL_MASK },
+		{ LPTIM5_BASE, &RCC_CCIPR2, RCC_CCIPR2_LPTIM5SEL_SHIFT, RCC_CCIPR2_LPTIMSEL_MASK },
+		{ LPTIM6_BASE, &RCC_CCIPR2, RCC_CCIPR2_LPTIM6SEL_SHIFT, RCC_CCIPR2_LPTIMSEL_MASK },
 	};
 
 	for (unsigned i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) {
@@ -646,6 +652,27 @@ uint32_t rcc_get_spi_clk_freq(uintptr_t spi)
 		return RCC_CSI_FREQUENCY;
 	case RCC_CCIPR3_SPI456SEL_HSE:
 		return hse_hz;
+	default:
+		return 0;
+	}
+}
+
+uint32_t rcc_get_lptimer_clk_freq(uintptr_t lptim)
+{
+	switch (clksel(lptim)) {
+	case RCC_CCIPR2_LPTIMSEL_PCLK:
+		return lptim == LPTIM2_BASE ? rcc_apb1_frequency : rcc_apb3_frequency;
+	case RCC_CCIPR2_LPTIMSEL_PLL2P:
+		/* Erratum ES0561 2.2.9: PLL2P doesn't reach the H503's LPTIMs. */
+		return has_pll3() ? pll_p_frequency(1) : 0;
+	case RCC_CCIPR2_LPTIMSEL_PLL3R:
+		return has_pll3() ? pll_r_frequency(2) : 0;
+	case RCC_CCIPR2_LPTIMSEL_LSE:
+		return RCC_LSE_FREQUENCY;
+	case RCC_CCIPR2_LPTIMSEL_LSI:
+		return RCC_LSI_FREQUENCY;
+	case RCC_CCIPR2_LPTIMSEL_PER:
+		return per_ck_frequency();
 	default:
 		return 0;
 	}
