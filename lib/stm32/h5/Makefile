@@ -42,6 +42,7 @@ OBJS += gpio_common_all.o gpio_common_f0234.o
 OBJS += i2c_common_v2.o
 OBJS += pwr.o
 OBJS += rcc.o rcc_common_all.o
+OBJS += spi_common_v3.o
 OBJS += usart_common_all.o usart_common_v2.o usart_common_fifos.o
 OBJS += timer.o timer_common_all.o
 

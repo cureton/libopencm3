@@ -457,6 +457,12 @@ static bool clksel_field(uintptr_t periph, volatile uint32_t **reg,
 		{ I2C2_BASE, &RCC_CCIPR4, RCC_CCIPR4_I2C2SEL_SHIFT, RCC_CCIPR4_I2CSEL_MASK },
 		{ I2C3_BASE, &RCC_CCIPR4, RCC_CCIPR4_I2C3SEL_SHIFT, RCC_CCIPR4_I2CSEL_MASK },
 		{ I2C4_BASE, &RCC_CCIPR4, RCC_CCIPR4_I2C4SEL_SHIFT, RCC_CCIPR4_I2CSEL_MASK },
+		{ SPI1_BASE, &RCC_CCIPR3, RCC_CCIPR3_SPI1SEL_SHIFT, RCC_CCIPR3_SPISEL_MASK },
+		{ SPI2_BASE, &RCC_CCIPR3, RCC_CCIPR3_SPI2SEL_SHIFT, RCC_CCIPR3_SPISEL_MASK },
+		{ SPI3_BASE, &RCC_CCIPR3, RCC_CCIPR3_SPI3SEL_SHIFT, RCC_CCIPR3_SPISEL_MASK },
+		{ SPI4_BASE, &RCC_CCIPR3, RCC_CCIPR3_SPI4SEL_SHIFT, RCC_CCIPR3_SPISEL_MASK },
+		{ SPI5_BASE, &RCC_CCIPR3, RCC_CCIPR3_SPI5SEL_SHIFT, RCC_CCIPR3_SPISEL_MASK },
+		{ SPI6_BASE, &RCC_CCIPR3, RCC_CCIPR3_SPI6SEL_SHIFT, RCC_CCIPR3_SPISEL_MASK },
 	};
 
 	for (unsigned i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) {
@@ -511,6 +517,11 @@ static uint32_t pll_output_frequency(unsigned n, uint32_t div_shift,
 					      RCC_PLLCFGR_PLLSRC_MASK, hse_hz) *
 		(((divr >> RCC_PLLDIVR_PLLN_SHIFT) & RCC_PLLDIVR_PLLN_MASK) + 1U) / m;
 	return vco / (((divr >> div_shift) & RCC_PLLDIVR_PLLPQR_MASK) + 1U);
+}
+
+static uint32_t pll_p_frequency(unsigned n)
+{
+	return pll_output_frequency(n, RCC_PLLDIVR_PLLP_SHIFT, RCC_PLLCFGR_PLLPEN);
 }
 
 static uint32_t pll_q_frequency(unsigned n)
@@ -615,6 +626,64 @@ uint32_t rcc_get_i2c_clk_freq(uintptr_t i2c)
 		return hsi_ker_frequency();
 	case RCC_CCIPR4_I2CSEL_CSI:
 		return RCC_CSI_FREQUENCY;
+	default:
+		return 0;
+	}
+}
+
+void rcc_set_per_clksel(uint32_t sel)
+{
+	RCC_CCIPR5 = (RCC_CCIPR5 & ~(RCC_CCIPR5_CKPERSEL_MASK << RCC_CCIPR5_CKPERSEL_SHIFT)) |
+		     ((sel & RCC_CCIPR5_CKPERSEL_MASK) << RCC_CCIPR5_CKPERSEL_SHIFT);
+}
+
+static uint32_t per_ck_frequency(void)
+{
+	switch ((RCC_CCIPR5 >> RCC_CCIPR5_CKPERSEL_SHIFT) & RCC_CCIPR5_CKPERSEL_MASK) {
+	case RCC_CCIPR5_CKPERSEL_HSI:
+		return hsi_ker_frequency();
+	case RCC_CCIPR5_CKPERSEL_CSI:
+		return RCC_CSI_FREQUENCY;
+	case RCC_CCIPR5_CKPERSEL_HSE:
+		return hse_hz;
+	default:
+		return 0;
+	}
+}
+
+uint32_t rcc_get_spi_clk_freq(uintptr_t spi)
+{
+	const int sel = clksel(spi);
+
+	if (spi == SPI1_BASE || spi == SPI2_BASE || spi == SPI3_BASE) {
+		switch (sel) {
+		case RCC_CCIPR3_SPI123SEL_PLL1Q:
+			return pll_q_frequency(0);
+		case RCC_CCIPR3_SPI123SEL_PLL2P:
+			return pll_p_frequency(1);
+		case RCC_CCIPR3_SPI123SEL_PLL3P:
+			return has_pll3() ? pll_p_frequency(2) : 0;
+		case RCC_CCIPR3_SPI123SEL_PER:
+			return per_ck_frequency();
+		default:
+			/* AUDIOCLK comes from a pin of unknown frequency. */
+			return 0;
+		}
+	}
+
+	switch (sel) {
+	case RCC_CCIPR3_SPI456SEL_PCLK:
+		return spi == SPI5_BASE ? rcc_apb3_frequency : rcc_apb2_frequency;
+	case RCC_CCIPR3_SPI456SEL_PLL2Q:
+		return pll_q_frequency(1);
+	case RCC_CCIPR3_SPI456SEL_PLL3Q:
+		return pll_q_frequency(2);
+	case RCC_CCIPR3_SPI456SEL_HSI:
+		return hsi_ker_frequency();
+	case RCC_CCIPR3_SPI456SEL_CSI:
+		return RCC_CSI_FREQUENCY;
+	case RCC_CCIPR3_SPI456SEL_HSE:
+		return hse_hz;
 	default:
 		return 0;
 	}

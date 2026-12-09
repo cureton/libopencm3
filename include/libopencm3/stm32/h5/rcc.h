@@ -266,6 +266,37 @@
 #define RCC_CCIPR_USARTSEL_LSE		0x5U
 /**@}*/
 
+/* --- RCC_CCIPR3 values: SPI kernel clocks -------------------------------- */
+
+#define RCC_CCIPR3_SPI6SEL_SHIFT	15
+#define RCC_CCIPR3_SPI5SEL_SHIFT	12
+#define RCC_CCIPR3_SPI4SEL_SHIFT	9
+#define RCC_CCIPR3_SPI3SEL_SHIFT	6
+#define RCC_CCIPR3_SPI2SEL_SHIFT	3
+#define RCC_CCIPR3_SPI1SEL_SHIFT	0
+#define RCC_CCIPR3_SPISEL_MASK		0x7U
+/** @defgroup rcc_ccipr3_spi123sel SPI1/2/3 kernel clock source
+ * @{*/
+#define RCC_CCIPR3_SPI123SEL_PLL1Q	0x0U
+#define RCC_CCIPR3_SPI123SEL_PLL2P	0x1U
+/** Not on the STM32H503, which has no PLL3. */
+#define RCC_CCIPR3_SPI123SEL_PLL3P	0x2U
+/** The I2S_CKIN pin. */
+#define RCC_CCIPR3_SPI123SEL_AUDIOCLK	0x3U
+/** per_ck, selected by RCC_CCIPR5_CKPERSEL. */
+#define RCC_CCIPR3_SPI123SEL_PER	0x4U
+/**@}*/
+/** @defgroup rcc_ccipr3_spi456sel SPI4/5/6 kernel clock source
+ * @{*/
+/** The bus clock: PCLK3 for SPI5, PCLK2 for SPI4 and SPI6. */
+#define RCC_CCIPR3_SPI456SEL_PCLK	0x0U
+#define RCC_CCIPR3_SPI456SEL_PLL2Q	0x1U
+#define RCC_CCIPR3_SPI456SEL_PLL3Q	0x2U
+#define RCC_CCIPR3_SPI456SEL_HSI	0x3U
+#define RCC_CCIPR3_SPI456SEL_CSI	0x4U
+#define RCC_CCIPR3_SPI456SEL_HSE	0x5U
+/**@}*/
+
 /* --- RCC_CCIPR4 values --------------------------------------------------- */
 
 #define RCC_CCIPR4_I3C1SEL_SHIFT	24
@@ -299,6 +330,17 @@
 #define RCC_CCIPR4_SYSTICKSEL_MASK	0x3U
 #define RCC_CCIPR4_OCTOSPISEL_SHIFT	0
 #define RCC_CCIPR4_OCTOSPISEL_MASK	0x3U
+
+/* --- RCC_CCIPR5 values --------------------------------------------------- */
+
+#define RCC_CCIPR5_CKPERSEL_SHIFT	30
+#define RCC_CCIPR5_CKPERSEL_MASK	0x3U
+/** @defgroup rcc_ccipr5_ckpersel per_ck source
+ * @{*/
+#define RCC_CCIPR5_CKPERSEL_HSI		0x0U
+#define RCC_CCIPR5_CKPERSEL_CSI		0x1U
+#define RCC_CCIPR5_CKPERSEL_HSE		0x2U
+/**@}*/
 
 /* --- RCC_BDCR values ----------------------------------------------------- */
 
@@ -644,8 +686,9 @@ void rcc_clock_setup_pll(const struct rcc_clock_config *config);
 
 /**
  * Select a peripheral's kernel clock.
- * @param periph peripheral base address: a U(S)ART, LPUART1 or I2C
- * @param sel @ref rcc_ccipr_usartsel or @ref rcc_ccipr4_i2csel
+ * @param periph peripheral base address: a U(S)ART, LPUART1, I2C or SPI
+ * @param sel @ref rcc_ccipr_usartsel, @ref rcc_ccipr4_i2csel,
+ *	@ref rcc_ccipr3_spi123sel or @ref rcc_ccipr3_spi456sel
  */
 void rcc_set_peripheral_clk_sel(uintptr_t periph, uint32_t sel);
 
@@ -670,6 +713,17 @@ uint32_t rcc_get_timer_clk_freq(uintptr_t timer);
  * @param i2c I2C base address
  */
 uint32_t rcc_get_i2c_clk_freq(uintptr_t i2c);
+
+/**
+ * Frequency of an SPI's kernel clock, from its clock selection.
+ * PLL-derived and HSE clocks use the HSE frequency given to
+ * rcc_clock_setup_pll(); the I2S_CKIN pin (AUDIOCLK) reads as 0.
+ * @param spi SPI base address
+ */
+uint32_t rcc_get_spi_clk_freq(uintptr_t spi);
+
+/** Select per_ck, an optional SPI1/2/3 kernel clock: @ref rcc_ccipr5_ckpersel */
+void rcc_set_per_clksel(uint32_t sel);
 
 /** Select the USB kernel clock, an RCC_CCIPR4_USBSEL_xxx value. */
 void rcc_set_usb_clksel(uint32_t sel);
