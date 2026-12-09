@@ -466,6 +466,8 @@ static bool clksel_field(uintptr_t periph, volatile uint32_t **reg,
 		{ ADC1_BASE, &RCC_CCIPR5, RCC_CCIPR5_ADCDACSEL_SHIFT, RCC_CCIPR5_ADCDACSEL_MASK },
 		{ ADC2_BASE, &RCC_CCIPR5, RCC_CCIPR5_ADCDACSEL_SHIFT, RCC_CCIPR5_ADCDACSEL_MASK },
 		{ DAC1_BASE, &RCC_CCIPR5, RCC_CCIPR5_DAC1SEL_SHIFT, RCC_CCIPR5_DAC1SEL_MASK },
+		{ I3C1_BASE, &RCC_CCIPR4, RCC_CCIPR4_I3C1SEL_SHIFT, RCC_CCIPR4_I3CSEL_MASK },
+		{ I3C2_BASE, &RCC_CCIPR4, RCC_CCIPR4_I3C2SEL_SHIFT, RCC_CCIPR4_I3CSEL_MASK },
 		{ LPTIM1_BASE, &RCC_CCIPR2, RCC_CCIPR2_LPTIM1SEL_SHIFT, RCC_CCIPR2_LPTIMSEL_MASK },
 		{ LPTIM2_BASE, &RCC_CCIPR2, RCC_CCIPR2_LPTIM2SEL_SHIFT, RCC_CCIPR2_LPTIMSEL_MASK },
 		{ LPTIM3_BASE, &RCC_CCIPR2, RCC_CCIPR2_LPTIM3SEL_SHIFT, RCC_CCIPR2_LPTIMSEL_MASK },
@@ -693,6 +695,20 @@ uint32_t rcc_get_spi_clk_freq(uintptr_t spi)
 		return RCC_CSI_FREQUENCY;
 	case RCC_CCIPR3_SPI456SEL_HSE:
 		return hse_hz;
+	default:
+		return 0;
+	}
+}
+
+uint32_t rcc_get_i3c_clk_freq(uintptr_t i3c)
+{
+	switch (clksel(i3c)) {
+	case RCC_CCIPR4_I3CSEL_PCLK:
+		return i3c == I3C2_BASE ? rcc_apb3_frequency : rcc_apb1_frequency;
+	case RCC_CCIPR4_I3CSEL_PLL_R:
+		return pll_r_frequency(has_pll3() ? 2 : 1);
+	case RCC_CCIPR4_I3CSEL_HSI:
+		return hsi_ker_frequency();
 	default:
 		return 0;
 	}
