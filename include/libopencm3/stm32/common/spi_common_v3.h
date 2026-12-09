@@ -87,12 +87,17 @@ specific memorymap.h header before including this header file.*/
 #define SPI1_TXDR          SPI_TXDR(SPI1_BASE)
 #define SPI2_TXDR          SPI_TXDR(SPI2_BASE)
 #define SPI3_TXDR          SPI_TXDR(SPI3_BASE)
+/* Narrower accesses: one 32-bit access moves up to four frames of 8 bits or less. */
+#define SPI_TXDR8(spi_base)  MMIO8((spi_base) + 0x20U)
+#define SPI_TXDR16(spi_base) MMIO16((spi_base) + 0x20U)
 
 /* Receive data register (SPIx_RXDR) */
 #define SPI_RXDR(spi_base) MMIO32((spi_base) + 0x30U)
 #define SPI1_RXDR          SPI_RXDR(SPI1_BASE)
 #define SPI2_RXDR          SPI_RXDR(SPI2_BASE)
 #define SPI3_RXDR          SPI_RXDR(SPI3_BASE)
+#define SPI_RXDR8(spi_base)  MMIO8((spi_base) + 0x30U)
+#define SPI_RXDR16(spi_base) MMIO16((spi_base) + 0x30U)
 
 /* Polynomial register (SPIx_CRCPOLY) */
 #define SPI_CRCPOLY(spi_base) MMIO32((spi_base) + 0x40U)
