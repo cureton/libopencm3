@@ -153,6 +153,35 @@ void dma_set_transfer_complete_mode(const uintptr_t dma, const uint8_t channel, 
 	DMA_CTR2(dma, channel) = temp32 | (mode << DMA_CxTR2_TCEM_SHIFT);
 }
 
+/** @brief Set what each trigger hit releases
+
+A trigger only gates the channel once dma_set_trigger_polarity() selects an
+edge; the trigger is chosen with dma_trigger_select().
+
+@param[in] dma DMA controller base address
+@param[in] channel DMA channel number (@ref gpdma_ch_number)
+@param[in] mode Trigger mode (@ref dma_trigm)
+*/
+void dma_set_trigger_mode(const uintptr_t dma, const uint8_t channel, const uint8_t mode)
+{
+	const uint32_t temp32 = DMA_CTR2(dma, channel) & ~DMA_CxTR2_TRIGM_MASK;
+	DMA_CTR2(dma, channel) = temp32 | ((uint32_t)mode << DMA_CxTR2_TRIGM_SHIFT);
+}
+
+/** @brief Set the trigger polarity
+
+DMA_CxTR2_TRIGPOL_NONE (the reset value) ignores the trigger.
+
+@param[in] dma DMA controller base address
+@param[in] channel DMA channel number (@ref gpdma_ch_number)
+@param[in] polarity Trigger polarity (@ref dma_trigpol)
+*/
+void dma_set_trigger_polarity(const uintptr_t dma, const uint8_t channel, const uint8_t polarity)
+{
+	const uint32_t temp32 = DMA_CTR2(dma, channel) & ~DMA_CxTR2_TRIGPOL_MASK;
+	DMA_CTR2(dma, channel) = temp32 | ((uint32_t)polarity << DMA_CxTR2_TRIGPOL_SHIFT);
+}
+
 bool dma_set_source_burst(const uintptr_t dma, const uint8_t channel, const uint8_t burst)
 {
 	if (burst < 1U || burst > 64U) {

@@ -219,11 +219,39 @@ being at the same relative location */
 #define DMA_CxTR2_BREQ (1U << 11U)
 
 #define DMA_CxTR2_REQSEL_SHIFT  0U
-#define DMA_CxTR2_REQSEL_MASK   (0x3fU << DMA_CxTR2_REQSEL_SHIFT)
+/* REQSEL is 7 bits on the STM32U5 and 8 on the STM32H5 */
+#define DMA_CxTR2_REQSEL_MASK   (0xffU << DMA_CxTR2_REQSEL_SHIFT)
 #define DMA_CxTR2_TRIGSEL_SHIFT 16U
 #define DMA_CxTR2_TRIGSEL_MASK  (0x3fU << DMA_CxTR2_TRIGSEL_SHIFT)
 #define DMA_CxTR2_TCEM_SHIFT    30U
 #define DMA_CxTR2_TCEM_MASK     (0x3U << DMA_CxTR2_TCEM_SHIFT)
+#define DMA_CxTR2_TRIGM_SHIFT   14U
+#define DMA_CxTR2_TRIGM_MASK    (0x3U << DMA_CxTR2_TRIGM_SHIFT)
+#define DMA_CxTR2_TRIGPOL_SHIFT 24U
+#define DMA_CxTR2_TRIGPOL_MASK  (0x3U << DMA_CxTR2_TRIGPOL_SHIFT)
+
+/** @defgroup dma_trigm DMA Channel Trigger Mode
+@ingroup dma_defines
+What each trigger hit releases (dma_set_trigger_mode())
+@{*/
+/** A whole block */
+#define DMA_CxTR2_TRIGM_BLOCK          0U
+/** A whole 2D or repeated block */
+#define DMA_CxTR2_TRIGM_REPEATED_BLOCK 1U
+/** A linked-list item load */
+#define DMA_CxTR2_TRIGM_LLI            2U
+/** A single or burst transfer */
+#define DMA_CxTR2_TRIGM_SINGLE_BURST   3U
+/**@}*/
+
+/** @defgroup dma_trigpol DMA Channel Trigger Polarity
+@ingroup dma_defines
+@{*/
+/** Trigger ignored: the channel isn't trigger-gated */
+#define DMA_CxTR2_TRIGPOL_NONE    0U
+#define DMA_CxTR2_TRIGPOL_RISING  1U
+#define DMA_CxTR2_TRIGPOL_FALLING 2U
+/**@}*/
 
 typedef enum dma_transfer_complete_mode {
 	DMA_TRANSFER_COMPLETE_MODE_BLOCK = 0U,
@@ -286,6 +314,8 @@ void dma_setup_linked_list(uintptr_t dma, uint8_t channel, const uintptr_t *link
 void dma_request_select(uintptr_t dma, uint8_t channel, uint8_t request);
 void dma_trigger_select(uintptr_t dma, uint8_t channel, uint8_t trigger);
 void dma_set_transfer_complete_mode(uintptr_t dma, uint8_t channel, dma_transfer_complete_mode_e mode);
+void dma_set_trigger_mode(uintptr_t dma, uint8_t channel, uint8_t mode);
+void dma_set_trigger_polarity(uintptr_t dma, uint8_t channel, uint8_t polarity);
 bool dma_set_source_burst(uintptr_t dma, uint8_t channel, uint8_t burst);
 bool dma_set_destination_burst(uintptr_t dma, uint8_t channel, uint8_t burst);
 void dma_set_source_stride(uintptr_t dma, uint8_t channel, uint16_t stride);
