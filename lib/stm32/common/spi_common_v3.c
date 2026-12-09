@@ -44,6 +44,23 @@
 
 #include <libopencm3/stm32/spi.h>
 
+/*
+ * TXDR and RXDR pack frames: a 32-bit access moves two 16-bit frames or four
+ * frames of 8 bits or less. Move one frame by sizing the access to DSIZE.
+ */
+static uint32_t spi_frame_bytes(const uintptr_t spi)
+{
+	const uint32_t dsize = SPI_CFG1(spi) & SPI_CFG1_DSIZE_MASK;
+
+	if (dsize <= SPI_CFG1_DSIZE_8BIT) {
+		return 1;
+	}
+	if (dsize <= SPI_CFG1_DSIZE_16BIT) {
+		return 2;
+	}
+	return 4;
+}
+
 /*---------------------------------------------------------------------------*/
 /** @brief SPI Enable.
  *
@@ -81,8 +98,18 @@ Data is written to the SPI interface.
 
 void spi_write(const uintptr_t spi, const uint32_t data)
 {
-	/* Write data (8, 16 or 32-bits, depending on DFF) into TXDR. */
-	SPI_TXDR(spi) = data;
+	/* Write one frame (8, 16 or 32-bits, depending on DSIZE) into TXDR. */
+	switch (spi_frame_bytes(spi)) {
+	case 1:
+		SPI_TXDR8(spi) = data;
+		break;
+	case 2:
+		SPI_TXDR16(spi) = data;
+		break;
+	default:
+		SPI_TXDR(spi) = data;
+		break;
+	}
 	SPI_CR1(spi) |= SPI_CR1_CSTART;
 }
 
@@ -121,8 +148,15 @@ uint32_t spi_read(const uintptr_t spi)
 	while (!(SPI_SR(spi) & SPI_SR_RXP))
 		continue;
 
-	/* Read the data (8, 16 or 32-bits, depending on DFF bit) from RXDR. */
-	return SPI_RXDR(spi);
+	/* Read one frame (8, 16 or 32-bits, depending on DSIZE) from RXDR. */
+	switch (spi_frame_bytes(spi)) {
+	case 1:
+		return SPI_RXDR8(spi);
+	case 2:
+		return SPI_RXDR16(spi);
+	default:
+		return SPI_RXDR(spi);
+	}
 }
 
 /*---------------------------------------------------------------------------*/
@@ -154,7 +188,7 @@ Data is written to the SPI interface.
 void spi_write8(const uintptr_t spi, const uint8_t data)
 {
 	/* Write data (8-bits) into TXDR. */
-	SPI_TXDR(spi) = data;
+	SPI_TXDR8(spi) = data;
 	SPI_CR1(spi) |= SPI_CR1_CSTART;
 }
 
@@ -174,7 +208,7 @@ uint8_t spi_read8(const uintptr_t spi)
 		continue;
 
 	/* Read the data (8-bits) from RXDR. */
-	return SPI_RXDR(spi);
+	return SPI_RXDR8(spi);
 }
 
 /*---------------------------------------------------------------------------*/
@@ -206,7 +240,7 @@ Data is written to the SPI interface.
 void spi_write16(const uintptr_t spi, const uint16_t data)
 {
 	/* Write data (16-bits) into TXDR. */
-	SPI_TXDR(spi) = data;
+	SPI_TXDR16(spi) = data;
 	SPI_CR1(spi) |= SPI_CR1_CSTART;
 }
 
@@ -226,7 +260,7 @@ uint16_t spi_read16(const uintptr_t spi)
 		continue;
 
 	/* Read the data (16-bits) from RXDR. */
-	return SPI_RXDR(spi);
+	return SPI_RXDR16(spi);
 }
 
 /*---------------------------------------------------------------------------*/
