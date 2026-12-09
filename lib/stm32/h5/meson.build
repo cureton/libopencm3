@@ -39,6 +39,7 @@ stm32h5_cm3 = declare_dependency(
 libstm32h5_sources = files(
 	'adc.c',
 	'flash.c',
+	'i3c.c',
 	'lptimer.c',
 	'pwr.c',
 	'rcc.c',

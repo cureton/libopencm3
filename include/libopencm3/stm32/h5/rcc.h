@@ -299,7 +299,17 @@
 
 /* --- RCC_CCIPR4 values --------------------------------------------------- */
 
+#define RCC_CCIPR4_I3C2SEL_SHIFT	26
 #define RCC_CCIPR4_I3C1SEL_SHIFT	24
+#define RCC_CCIPR4_I3CSEL_MASK		0x3U
+/** @defgroup rcc_ccipr4_i3csel I3C kernel clock source
+ * @{*/
+/** The bus clock: PCLK1 for I3C1, PCLK3 for I3C2. */
+#define RCC_CCIPR4_I3CSEL_PCLK		0x0U
+/** PLL2 R on the STM32H503, PLL3 R on parts with a PLL3. */
+#define RCC_CCIPR4_I3CSEL_PLL_R		0x1U
+#define RCC_CCIPR4_I3CSEL_HSI		0x2U
+/**@}*/
 #define RCC_CCIPR4_I2C4SEL_SHIFT	22
 #define RCC_CCIPR4_I2C3SEL_SHIFT	20
 #define RCC_CCIPR4_I2C2SEL_SHIFT	18
@@ -824,6 +834,13 @@ uint32_t rcc_get_adc_clk_freq(uintptr_t adc);
  * @param lptim LPTIM base address
  */
 uint32_t rcc_get_lptimer_clk_freq(uintptr_t lptim);
+
+/**
+ * Frequency of an I3C's kernel clock, from its clock selection.
+ * PLL-derived clocks use the HSE frequency given to rcc_clock_setup_pll().
+ * @param i3c I3C base address
+ */
+uint32_t rcc_get_i3c_clk_freq(uintptr_t i3c);
 
 /** Select per_ck, an optional SPI1/2/3 kernel clock: @ref rcc_ccipr5_ckpersel */
 void rcc_set_per_clksel(uint32_t sel);
