@@ -68,6 +68,7 @@ libstm32_dma_csel_sources = [
 	libstm32_dma_sources,
 	files('dma_common_csel.c'),
 ]
+libstm32_dma_gpdma_sources = files('dma_common_gpdma.c')
 libstm32_dma2d_f47_sources = files('dma2d_common_f47.c')
 libstm32_dmamux_sources = files('dmamux.c')
 libstm32_dsi_f47_sources = files('dsi_common_f47.c')
