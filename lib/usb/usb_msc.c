@@ -100,6 +100,7 @@ enum sbc_asc {
 	SBC_ASC_NO_ADDITIONAL_SENSE_INFORMATION	= 0x00,
 	SBC_ASC_PERIPHERAL_DEVICE_WRITE_FAULT	= 0x03,
 	SBC_ASC_LOGICAL_UNIT_NOT_READY		= 0x04,
+	SBC_ASC_WRITE_ERROR			= 0x0C,
 	SBC_ASC_UNRECOVERED_READ_ERROR		= 0x11,
 	SBC_ASC_INVALID_COMMAND_OPERATION_CODE	= 0x20,
 	SBC_ASC_LBA_OUT_OF_RANGE		= 0x21,
@@ -160,6 +161,11 @@ struct usb_msc_trans {
 	uint32_t lba_start;
 	uint32_t block_count;
 	uint32_t current_block;
+	bool locked;			/* lock() called, unlock() not yet */
+	bool failed;			/* Command failed: no more block I/O; any
+					   data phase is still completed (zeros in,
+					   data out discarded) to keep the pipes in
+					   step, and the CSW reports the failure. */
 
 	uint8_t msd_buf[512];
 
@@ -252,6 +258,58 @@ static void set_sbc_status_good(usbd_mass_storage *ms)
 		       SBC_ASCQ_NA);
 }
 
+static void scsi_fail(usbd_mass_storage *ms,
+		      struct usb_msc_trans *trans,
+		      enum sbc_sense_key key,
+		      enum sbc_asc asc,
+		      enum sbc_ascq ascq)
+{
+	set_sbc_status(ms, key, asc, ascq);
+	trans->csw.csw.bCSWStatus = CSW_STATUS_FAILED;
+	trans->failed = true;
+}
+
+/* Is lba .. lba + count - 1 on the disk? (ms->block_count is the last LBA.) */
+static bool lba_range_ok(usbd_mass_storage *ms, uint32_t lba, uint32_t count)
+{
+	if (lba > ms->block_count) {
+		return false;
+	}
+	return count == 0 || count - 1 <= ms->block_count - lba;
+}
+
+/* Checks a READ's range; on success the data phase reads the blocks. */
+static void scsi_read_start(usbd_mass_storage *ms, struct usb_msc_trans *trans)
+{
+	trans->current_block = 0;
+	/* both are in terms of 512 byte blocks, so shift by 9 */
+	trans->bytes_to_write = trans->block_count << 9;
+
+	if (!lba_range_ok(ms, trans->lba_start, trans->block_count)) {
+		scsi_fail(ms, trans, SBC_SENSE_KEY_ILLEGAL_REQUEST,
+			  SBC_ASC_LBA_OUT_OF_RANGE, SBC_ASCQ_NA);
+	} else {
+		set_sbc_status_good(ms);
+	}
+}
+
+/* Checks a WRITE: write protection, then range. */
+static void scsi_write_start(usbd_mass_storage *ms, struct usb_msc_trans *trans)
+{
+	trans->current_block = 0;
+	trans->bytes_to_read = trans->block_count << 9;
+
+	if (NULL == ms->write_block) {
+		scsi_fail(ms, trans, SBC_SENSE_KEY_DATA_PROTECT,
+			  SBC_ASC_WRITE_PROTECTED, SBC_ASCQ_NA);
+	} else if (!lba_range_ok(ms, trans->lba_start, trans->block_count)) {
+		scsi_fail(ms, trans, SBC_SENSE_KEY_ILLEGAL_REQUEST,
+			  SBC_ASC_LBA_OUT_OF_RANGE, SBC_ASCQ_NA);
+	} else {
+		set_sbc_status_good(ms);
+	}
+}
+
 static uint8_t *get_cbw_buf(struct usb_msc_trans *trans)
 {
 	return &trans->cbw.cbw.CBWCB[0];
@@ -266,16 +324,12 @@ static void scsi_read_6(usbd_mass_storage *ms,
 
 		buf = get_cbw_buf(trans);
 
-		trans->lba_start = (buf[2] << 8) | buf[3];
-		trans->block_count = buf[4];
-		trans->current_block = 0;
+		trans->lba_start = ((0x1f & buf[1]) << 16)
+				    | (buf[2] << 8) | buf[3];
+		/* A transfer length of 0 means 256 blocks */
+		trans->block_count = buf[4] ? buf[4] : 256;
 
-		/* TODO: Check the lba & block_count for range. */
-
-		/* both are in terms of 512 byte blocks, so shift by 9 */
-		trans->bytes_to_write = trans->block_count << 9;
-
-		set_sbc_status_good(ms);
+		scsi_read_start(ms, trans);
 	}
 }
 
@@ -283,8 +337,6 @@ static void scsi_write_6(usbd_mass_storage *ms,
 			 struct usb_msc_trans *trans,
 			 enum trans_event event)
 {
-	(void) ms;
-
 	if (EVENT_CBW_VALID == event) {
 		uint8_t *buf;
 
@@ -292,10 +344,10 @@ static void scsi_write_6(usbd_mass_storage *ms,
 
 		trans->lba_start = ((0x1f & buf[1]) << 16)
 				    | (buf[2] << 8) | buf[3];
-		trans->block_count = buf[4];
-		trans->current_block = 0;
+		/* A transfer length of 0 means 256 blocks */
+		trans->block_count = buf[4] ? buf[4] : 256;
 
-		trans->bytes_to_read = trans->block_count << 9;
+		scsi_write_start(ms, trans);
 	}
 }
 
@@ -303,8 +355,6 @@ static void scsi_write_10(usbd_mass_storage *ms,
 			  struct usb_msc_trans *trans,
 			  enum trans_event event)
 {
-	(void) ms;
-
 	if (EVENT_CBW_VALID == event) {
 		uint8_t *buf;
 
@@ -313,9 +363,8 @@ static void scsi_write_10(usbd_mass_storage *ms,
 		trans->lba_start = (buf[2] << 24) | (buf[3] << 16) |
 					(buf[4] << 8) | buf[5];
 		trans->block_count = (buf[7] << 8) | buf[8];
-		trans->current_block = 0;
 
-		trans->bytes_to_read = trans->block_count << 9;
+		scsi_write_start(ms, trans);
 	}
 }
 
@@ -332,12 +381,7 @@ static void scsi_read_10(usbd_mass_storage *ms,
 				   | (buf[4] << 8) | buf[5];
 		trans->block_count = (buf[7] << 8) | buf[8];
 
-		/* TODO: Check the lba & block_count for range. */
-
-		/* both are in terms of 512 byte blocks, so shift by 9 */
-		trans->bytes_to_write = trans->block_count << 9;
-
-		set_sbc_status_good(ms);
+		scsi_read_start(ms, trans);
 	}
 }
 
@@ -368,10 +412,22 @@ static void scsi_format_unit(usbd_mass_storage *ms,
 	if (EVENT_CBW_VALID == event) {
 		uint32_t i;
 
+		if (NULL == ms->write_block) {
+			scsi_fail(ms, trans, SBC_SENSE_KEY_DATA_PROTECT,
+				  SBC_ASC_WRITE_PROTECTED, SBC_ASCQ_NA);
+			return;
+		}
+
 		memset(trans->msd_buf, 0, 512);
 
-		for (i = 0; i < ms->block_count; i++) {
-			(*ms->write_block)(i, trans->msd_buf);
+		/* ms->block_count is the last LBA */
+		for (i = 0; i <= ms->block_count; i++) {
+			if (0 != (*ms->write_block)(i, trans->msd_buf)) {
+				scsi_fail(ms, trans,
+					  SBC_SENSE_KEY_MEDIUM_ERROR,
+					  SBC_ASC_WRITE_ERROR, SBC_ASCQ_NA);
+				return;
+			}
 		}
 
 		set_sbc_status_good(ms);
@@ -401,8 +457,6 @@ static void scsi_mode_sense_6(usbd_mass_storage *ms,
 			      struct usb_msc_trans *trans,
 			      enum trans_event event)
 {
-	(void) ms;
-
 	if (EVENT_CBW_VALID == event) {
 #if 0
 		uint8_t *buf;
@@ -419,7 +473,9 @@ static void scsi_mode_sense_6(usbd_mass_storage *ms,
 
 			trans->msd_buf[0] = 3;	/* Num bytes that follow */
 			trans->msd_buf[1] = 0;	/* Medium Type */
-			trans->msd_buf[2] = 0;	/* Device specific param */
+			/* Device specific param: bit 7 WP, write protected */
+			trans->msd_buf[2] = (NULL == ms->write_block) ? 0x80 : 0;
+			trans->msd_buf[3] = 0;	/* Block descriptor length */
 			trans->csw.csw.dCSWDataResidue = 4;
 #if 0
 		} else if (0x01 == page_code) {	/* Error recovery */
@@ -492,6 +548,7 @@ static void scsi_command(usbd_mass_storage *ms,
 		trans->bytes_to_write = 0;
 		trans->bytes_to_read = 0;
 		trans->byte_count = 0;
+		trans->failed = false;
 	}
 
 	switch (trans->cbw.cbw.CBWCB[0]) {
@@ -541,6 +598,35 @@ static void scsi_command(usbd_mass_storage *ms,
 
 /*-- USB Mass Storage Layer --------------------------------------------------*/
 
+/* Next block of a READ into msd_buf: zeros once the command has failed. */
+static void msc_read_next_block(usbd_mass_storage *ms,
+				struct usb_msc_trans *trans)
+{
+	uint32_t lba = trans->lba_start + trans->current_block;
+
+	if (!trans->failed && 0 != (*ms->read_block)(lba, trans->msd_buf)) {
+		scsi_fail(ms, trans, SBC_SENSE_KEY_MEDIUM_ERROR,
+			  SBC_ASC_UNRECOVERED_READ_ERROR, SBC_ASCQ_NA);
+	}
+	if (trans->failed) {
+		memset(trans->msd_buf, 0, sizeof(trans->msd_buf));
+	}
+	trans->current_block++;
+}
+
+/* A WRITE's block in msd_buf to the disk: dropped once the command failed. */
+static void msc_write_block(usbd_mass_storage *ms,
+			    struct usb_msc_trans *trans)
+{
+	uint32_t lba = trans->lba_start + trans->current_block;
+
+	if (!trans->failed && 0 != (*ms->write_block)(lba, trans->msd_buf)) {
+		scsi_fail(ms, trans, SBC_SENSE_KEY_MEDIUM_ERROR,
+			  SBC_ASC_WRITE_ERROR, SBC_ASCQ_NA);
+	}
+	trans->current_block++;
+}
+
 /** @brief Handle the USB 'OUT' requests. */
 static void msc_data_rx_cb(usbd_device *usbd_dev, uint8_t ep)
 {
@@ -574,6 +660,7 @@ static void msc_data_rx_cb(usbd_device *usbd_dev, uint8_t ep)
 		if (0 < trans->block_count) {
 			if ((0 == trans->byte_count) && (NULL != ms->lock)) {
 				(*ms->lock)();
+				trans->locked = true;
 			}
 		}
 
@@ -585,46 +672,39 @@ static void msc_data_rx_cb(usbd_device *usbd_dev, uint8_t ep)
 
 		if (0 < trans->block_count) {
 			if (0 == (0x1ff & trans->byte_count)) {
-				uint32_t lba;
-
-				lba = trans->lba_start + trans->current_block;
-				if (0 != (*ms->write_block)(lba,
-							    trans->msd_buf)) {
-					/* Error */
-				}
-				trans->current_block++;
+				msc_write_block(ms, trans);
 			}
 		}
 
-		/* Fix "writes aren't acknowledged" bug on Linux (PR #409) */
-		if (false == trans->csw_valid) {
-			scsi_command(ms, trans, EVENT_NEED_STATUS);
-			trans->csw_valid = true;
-		}
-		left = sizeof(struct usb_msc_csw) - trans->csw_sent;
-		if (0 < left) {
-			max_len = MIN(ms->ep_out_size, left);
-			p = &trans->csw.buf[trans->csw_sent];
-			len = usbd_ep_write_packet(usbd_dev, ms->ep_in, p,
-						   max_len);
-			trans->csw_sent += len;
+		/*
+		 * Fix "writes aren't acknowledged" bug on Linux (PR #409):
+		 * queue the CSW from here, once the last data packet is in,
+		 * so that it carries any write error.
+		 */
+		if (trans->byte_count >= trans->bytes_to_read) {
+			if (false == trans->csw_valid) {
+				scsi_command(ms, trans, EVENT_NEED_STATUS);
+				trans->csw_valid = true;
+			}
+			left = sizeof(struct usb_msc_csw) - trans->csw_sent;
+			if (0 < left) {
+				max_len = MIN(ms->ep_out_size, left);
+				p = &trans->csw.buf[trans->csw_sent];
+				len = usbd_ep_write_packet(usbd_dev, ms->ep_in,
+							   p, max_len);
+				trans->csw_sent += len;
+			}
 		}
 
 	} else if (trans->byte_count < trans->bytes_to_write) {
 		if (0 < trans->block_count) {
 			if ((0 == trans->byte_count) && (NULL != ms->lock)) {
 				(*ms->lock)();
+				trans->locked = true;
 			}
 
 			if (0 == (0x1ff & trans->byte_count)) {
-				uint32_t lba;
-
-				lba = trans->lba_start + trans->current_block;
-				if (0 != (*ms->read_block)(lba,
-							   trans->msd_buf)) {
-					/* Error */
-				}
-				trans->current_block++;
+				msc_read_next_block(ms, trans);
 			}
 		}
 
@@ -636,17 +716,11 @@ static void msc_data_rx_cb(usbd_device *usbd_dev, uint8_t ep)
 	} else {
 		if (0 < trans->block_count) {
 			if (trans->current_block == trans->block_count) {
-				uint32_t lba;
-
-				lba = trans->lba_start + trans->current_block;
-				if (0 != (*ms->write_block)(lba,
-							    trans->msd_buf)) {
-					/* Error */
-				}
-
+				/* (Each block was written as it came in.) */
 				trans->current_block = 0;
 				if (NULL != ms->unlock) {
 					(*ms->unlock)();
+					trans->locked = false;
 				}
 			}
 		}
@@ -680,14 +754,7 @@ static void msc_data_tx_cb(usbd_device *usbd_dev, uint8_t ep)
 	if (trans->byte_count < trans->bytes_to_write) {
 		if (0 < trans->block_count) {
 			if (0 == (0x1ff & trans->byte_count)) {
-				uint32_t lba;
-
-				lba = trans->lba_start + trans->current_block;
-				if (0 != (*ms->read_block)(lba,
-							   trans->msd_buf)) {
-					/* Error */
-				}
-				trans->current_block++;
+				msc_read_next_block(ms, trans);
 			}
 		}
 
@@ -702,6 +769,7 @@ static void msc_data_tx_cb(usbd_device *usbd_dev, uint8_t ep)
 				trans->current_block = 0;
 				if (NULL != ms->unlock) {
 					(*ms->unlock)();
+					trans->locked = false;
 				}
 			}
 		}
@@ -731,6 +799,27 @@ static void msc_data_tx_cb(usbd_device *usbd_dev, uint8_t ep)
 	}
 }
 
+/* Back to waiting for a CBW, dropping any command in progress. */
+static void msc_reset_trans(usbd_mass_storage *ms)
+{
+	struct usb_msc_trans *trans = &ms->trans;
+
+	if (trans->locked && (NULL != ms->unlock)) {
+		(*ms->unlock)();
+	}
+	trans->locked = false;
+	trans->lba_start = 0xffffffff;
+	trans->block_count = 0;
+	trans->current_block = 0;
+	trans->cbw_cnt = 0;
+	trans->bytes_to_read = 0;
+	trans->bytes_to_write = 0;
+	trans->byte_count = 0;
+	trans->csw_valid = false;
+	trans->csw_sent = 0;
+	trans->failed = false;
+}
+
 /** @brief Handle various control requests related to the msc storage
  *	   interface.
  */
@@ -744,7 +833,8 @@ msc_control_request(usbd_device *usbd_dev,
 
 	switch (req->bRequest) {
 	case USB_MSC_REQ_BULK_ONLY_RESET:
-		/* Do any special reset code here. */
+		/* Ready for the next CBW (Bulk-Only Transport 3.1). */
+		msc_reset_trans(&_mass_storage);
 		return USBD_REQ_HANDLED;
 	case USB_MSC_REQ_GET_MAX_LUN:
 		/* Return the number of LUNs.  We use 0. */
@@ -762,6 +852,9 @@ static void msc_set_config(usbd_device *usbd_dev, uint16_t wValue)
 	usbd_mass_storage *ms = &_mass_storage;
 
 	(void)wValue;
+
+	/* A new configuration (after a USB reset): no command in progress. */
+	msc_reset_trans(ms);
 
 	usbd_ep_setup(usbd_dev, ms->ep_in, USB_ENDPOINT_ATTR_BULK,
 		      ms->ep_in_size, msc_data_tx_cb);
@@ -793,9 +886,17 @@ static void msc_set_config(usbd_device *usbd_dev, uint16_t wValue)
 		Maximum used length is 4.
 @param[in] block_count The number of 512-byte blocks available.
 @param[in] read_block The function called when the host requests to read a LBA
-		block.  Must _NOT_ be NULL.
+		block.  Must _NOT_ be NULL.  Returns 0 on success; anything
+		else fails the command with a MEDIUM ERROR (unrecovered read
+		error) for the host.
 @param[in] write_block The function called when the host requests to write a
-		LBA block.  Must _NOT_ be NULL.
+		LBA block.  Returns 0 on success; anything else fails the
+		command with a MEDIUM ERROR (write error).  NULL makes the
+		medium write protected: MODE SENSE reports it, and WRITE and
+		FORMAT UNIT fail with DATA PROTECT.
+
+READ and WRITE commands outside the block_count blocks fail with ILLEGAL
+REQUEST (LBA out of range).
 
 @return Pointer to the usbd_mass_storage struct.
 */
@@ -825,15 +926,7 @@ usbd_mass_storage *usb_msc_init(usbd_device *usbd_dev,
 	_mass_storage.lock = NULL;
 	_mass_storage.unlock = NULL;
 
-	_mass_storage.trans.lba_start = 0xffffffff;
-	_mass_storage.trans.block_count = 0;
-	_mass_storage.trans.current_block = 0;
-	_mass_storage.trans.cbw_cnt = 0;
-	_mass_storage.trans.bytes_to_read = 0;
-	_mass_storage.trans.bytes_to_write = 0;
-	_mass_storage.trans.byte_count = 0;
-	_mass_storage.trans.csw_valid = false;
-	_mass_storage.trans.csw_sent = 0;
+	msc_reset_trans(&_mass_storage);
 
 	set_sbc_status_good(&_mass_storage);
 
