@@ -829,6 +829,17 @@ void rcc_clock_setup_pll(const struct rcc_clock_scale *clock)
 	rcc_osc_on(RCC_PLL);
 	rcc_wait_for_osc_ready(RCC_PLL);
 
+	/*
+	 * Over-drive: needed above 168 MHz, which only the parts that have it
+	 * (F42x, F43x, F446, F469, F479) can run at. Switched with the PLL on
+	 * and HSI still the system clock; turned off again for slower settings.
+	 */
+	if (clock->ahb_frequency > 168000000) {
+		pwr_enable_overdrive();
+	} else if (PWR_CR & (PWR_CR_ODEN | PWR_CR_ODSWEN)) {
+		pwr_disable_overdrive();
+	}
+
 	/* Configure flash settings. */
 	if (clock->flash_config & FLASH_ACR_DCEN) {
 		flash_dcache_enable();

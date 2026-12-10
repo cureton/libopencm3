@@ -49,6 +49,12 @@ LGPL License Terms @ref lgpl_license
 #define PWR_CR_VOS_SHIFT			14
 #define PWR_CR_VOS_MASK			0x3
 
+/** ODSWEN: Over-drive switching enabled (F42x, F43x, F446, F469, F479) */
+#define PWR_CR_ODSWEN			(1 << 17)
+
+/** ODEN: Over-drive enable (F42x, F43x, F446, F469, F479) */
+#define PWR_CR_ODEN			(1 << 16)
+
 /** ADCDC1: Masks extra flash accesses by prefetch (see AN4073) */
 #define PWR_CR_ADCDC1			(1 << 13)
 
@@ -64,6 +70,12 @@ LGPL License Terms @ref lgpl_license
 #define PWR_CR_FPDS			(1 << 9)
 
 /* --- PWR_CSR values ------------------------------------------------------ */
+
+/** ODSWRDY: Over-drive mode switching ready */
+#define PWR_CSR_ODSWRDY			(1 << 17)
+
+/** ODRDY: Over-drive mode ready */
+#define PWR_CSR_ODRDY			(1 << 16)
 
 /** VOSRDY: Regulator voltage scaling output selection ready bit */
 #define PWR_CSR_VOSRDY			(1 << 14)
@@ -85,6 +97,8 @@ enum pwr_vos_scale {
 BEGIN_DECLS
 
 void pwr_set_vos_scale(enum pwr_vos_scale scale);
+void pwr_enable_overdrive(void);
+void pwr_disable_overdrive(void);
 
 END_DECLS
 
