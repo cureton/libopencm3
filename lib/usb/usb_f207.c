@@ -31,11 +31,16 @@
 
 /*
  * Receive FIFO size in 32-bit words.
- * We reserve first 4*n + 4 u32's for SETUP packets, where n is the number of endpoints total (4).
- * Next, we reserve our max packet size (64) / 4 + 1 for general packet storage, and an additional
- * one slot for the completion notification. This gives (4 * 4) + (64 / 4) + 6 = 16 + 16 + 6 = 38
+ * The reference manuals (RM0390 for the STM32F446, for one) give the minimum as
+ * (5 * control endpoints + 8) for SETUP packets, (largest packet / 4) + 1 for a packet and its
+ * status, 2 * OUT endpoints for transfer complete status, and 1 for global OUT NAK: here
+ * (5 + 8) + (64 / 4 + 1) + (2 * 6) + 1 = 43 for 6 endpoints at full speed.
+ * Cores from 3.00a on (STM32F446) need at least that: with 38 words the F446 NAKs the status
+ * stage of the first GET_DESCRIPTOR and never enumerates, where 2.81a cores (F411) work.
+ * 512 words (as before 2026) also leaves room for more than one OUT packet; the rest of the
+ * 4 KiB FIFO RAM is for the IN endpoints.
  */
-#define RX_FIFO_SIZE 38U /* 152 bytes */
+#define RX_FIFO_SIZE 512U /* 2048 bytes */
 
 static usbd_device *stm32f207_usbd_init(void);
 
