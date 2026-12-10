@@ -60,6 +60,7 @@ libstm32h5 = static_library(
 	[
 		libstm32h5_sources,
 		libstm32_adc_v2_multi_sources,
+		libstm32_crc_v2_sources,
 		libstm32_crs_sources,
 		libstm32_dac_v2_sources,
 		libstm32_dma_gpdma_sources,
