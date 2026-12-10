@@ -794,6 +794,16 @@ extern uint32_t rcc_apb2_frequency;
 
 /* --- Function prototypes ------------------------------------------------- */
 
+/**
+ * Indices into the rcc_*_3v3[] clock settings.
+ *
+ * RCC_CLOCK_3V3_180MHZ is only for the parts that run at 180 MHz (F42x, F43x,
+ * F446, F469, F479); rcc_clock_setup_pll() turns over-drive on for it. Its
+ * 360 MHz VCO can't give the 48 MHz USB clock (360 / 48 = 7.5), so PLLQ = 8
+ * gives 45 MHz, the nearest that keeps SDIO and RNG within their 48 MHz limit:
+ * for USB, use RCC_CLOCK_3V3_168MHZ (or, on parts with a CK48 mux, take
+ * 48 MHz from another PLL).
+ */
 enum rcc_clock_3v3 {
 	RCC_CLOCK_3V3_84MHZ,
 	RCC_CLOCK_3V3_96MHZ,

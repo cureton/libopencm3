@@ -46,4 +46,43 @@ void pwr_set_vos_scale(enum pwr_vos_scale scale)
 	PWR_CR = reg32;
 }
 
+/*---------------------------------------------------------------------------*/
+/** @brief Enable over-drive mode.
+
+Over-drive raises the main regulator's output so the core can run above
+168 MHz (up to 180 MHz). Only the STM32F42x, F43x, F446, F469 and F479 have
+it. It needs voltage scale 1 and the main PLL on, with HSI or HSE as the
+system clock, so call it after the PLL is ready and before switching the
+system clock to it (reference manual, entering over-drive mode).
+rcc_clock_setup_pll() does this for clock settings above 168 MHz.
+*/
+void pwr_enable_overdrive(void)
+{
+	PWR_CR |= PWR_CR_ODEN;
+	while (!(PWR_CSR & PWR_CSR_ODRDY)) {
+		continue;
+	}
+	PWR_CR |= PWR_CR_ODSWEN;
+	while (!(PWR_CSR & PWR_CSR_ODSWRDY)) {
+		continue;
+	}
+}
+
+/*---------------------------------------------------------------------------*/
+/** @brief Disable over-drive mode.
+
+Call it with HSI or HSE as the system clock.
+*/
+void pwr_disable_overdrive(void)
+{
+	PWR_CR &= ~PWR_CR_ODSWEN;
+	while (PWR_CSR & PWR_CSR_ODSWRDY) {
+		continue;
+	}
+	PWR_CR &= ~PWR_CR_ODEN;
+	while (PWR_CSR & PWR_CSR_ODRDY) {
+		continue;
+	}
+}
+
 /**@}*/
