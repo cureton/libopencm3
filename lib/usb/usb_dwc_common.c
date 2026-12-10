@@ -33,6 +33,20 @@
 #define REBASE(x)        MMIO32((x) + (dev_base_address))
 
 static void dwc_flush_txfifo(usbd_device *usbd_dev, uint8_t ep);
+static void dwc_ep_in_cancel(usbd_device *usbd_dev, uint8_t ep);
+
+/* The RM's minimum TX FIFO depth, in words */
+#define DWC_TXFIFO_MIN_WORDS 16U
+
+/*
+ * Isochronous endpoints only send or receive in frames of the parity set in their control register.
+ * Returns the bit (SEVNFRM or SODDFRM, the same bits for IN and OUT) for the next frame.
+ */
+static uint32_t dwc_next_frame_parity(usbd_device *const usbd_dev)
+{
+	const uint32_t frame = (REBASE(OTG_DSTS) & OTG_DSTS_FNSOF_MASK) >> OTG_DSTS_FNSOF_SHIFT;
+	return (frame & 1U) ? OTG_DIEPCTLX_SEVNFRM : OTG_DIEPCTLX_SODDFRM;
+}
 
 void dwc_set_address(usbd_device *const usbd_dev, const uint8_t address)
 {
@@ -46,15 +60,18 @@ void dwc_ep_setup(usbd_device *const usbd_dev, const uint8_t endpoint_address, c
 	const uint8_t dir = endpoint_address & 0x80U;
 	/* Convert the max packet length to a length in u32's */
 	const uint16_t packet_length = max_packet_length / 4U;
+	/* TX FIFOs must be at least 16 words deep, even for small packets */
+	const uint16_t txfifo_depth = MAX(packet_length, DWC_TXFIFO_MIN_WORDS);
 
 	/* Process if we're being asked to set up EP0, */
 	if (ep == 0U) {
 		/* Start by setting up the TX and RX FIFOs */
 		REBASE(OTG_GRXFSIZ) = usbd_dev->driver->rx_fifo_size;
-		REBASE(OTG_GNPTXFSIZ) = (packet_length << 16U) | usbd_dev->driver->rx_fifo_size;
+		REBASE(OTG_GNPTXFSIZ) = (txfifo_depth << 16U) | usbd_dev->driver->rx_fifo_size;
 		/* Update our internal state for how the FIFOs are presently allocated */
-		usbd_dev->fifo_mem_top_ep0 = usbd_dev->driver->rx_fifo_size + packet_length;
+		usbd_dev->fifo_mem_top_ep0 = usbd_dev->driver->rx_fifo_size + txfifo_depth;
 		usbd_dev->fifo_mem_top = usbd_dev->fifo_mem_top_ep0;
+		usbd_dev->txfifo_allocated = 0U;
 		/* Configure EP0 IN to allow us to send packets appropriately */
 #ifdef STM32H7
 		REBASE(OTG_DIEPCTL0) = (max_packet_length & OTG_DIEPCTLX_MPSIZ_MASK);
@@ -96,16 +113,29 @@ void dwc_ep_setup(usbd_device *const usbd_dev, const uint8_t endpoint_address, c
 			/* Set up this OUT endpoint, arming it so we can get data from it */
 			usbd_dev->doeptsiz[ep] = OTG_DOEPSIZX_PKTCNT(1U) | (max_packet_length & OTG_DOEPSIZX_XFRSIZ_MASK);
 			REBASE(OTG_DOEPTSIZ(ep)) = usbd_dev->doeptsiz[ep];
-			REBASE(OTG_DOEPCTL(ep)) = OTG_DOEPCTL0_EPENA | OTG_DOEPCTL0_CNAK | OTG_DOEPCTL0_USBAEP |
-				OTG_DOEPCTLX_SD0PID | (type << OTG_DOEPCTLX_EPTYP_SHIFT) |
-				(max_packet_length & OTG_DOEPCTLX_MPSIZ_MASK);
+			/* Isochronous endpoints receive in the next frame, the others start with DATA0 */
+			const uint32_t pid_or_frame =
+				type == USB_ENDPOINT_ATTR_ISOCHRONOUS ? dwc_next_frame_parity(usbd_dev) : OTG_DOEPCTLX_SD0PID;
+			REBASE(OTG_DOEPCTL(ep)) = OTG_DOEPCTL0_EPENA | OTG_DOEPCTL0_CNAK | OTG_DOEPCTL0_USBAEP | pid_or_frame |
+				(type << OTG_DOEPCTLX_EPTYP_SHIFT) | (max_packet_length & OTG_DOEPCTLX_MPSIZ_MASK);
 
 			/* Install the user's callback provided */
 			usbd_dev->user_callback_ctr[ep][USB_TRANSACTION_OUT] = callback;
 		} else {
-			/* Set up this IN endpoint, allocating space for it in the FIFO memory */
-			REBASE(OTG_DIEPTXF(ep)) = (packet_length << 16U) | usbd_dev->fifo_mem_top;
-			usbd_dev->fifo_mem_top += packet_length;
+			/*
+			 * Set up this IN endpoint, allocating space for it in the FIFO memory. An endpoint set up again
+			 * since the last reset (as alternate settings do on every SET_INTERFACE) keeps the space it
+			 * has if that is enough: allocating anew each time runs off the end of the FIFO memory.
+			 */
+			if (!(usbd_dev->txfifo_allocated & (1U << ep)) ||
+				(REBASE(OTG_DIEPTXF(ep)) >> 16U) < txfifo_depth) {
+				REBASE(OTG_DIEPTXF(ep)) = (txfifo_depth << 16U) | usbd_dev->fifo_mem_top;
+				usbd_dev->fifo_mem_top += txfifo_depth;
+				usbd_dev->txfifo_allocated |= 1U << ep;
+			}
+			/* If it was set up before and still holds a packet, drop that */
+			if (REBASE(OTG_DIEPCTL(ep)) & OTG_DIEPCTL0_EPENA)
+				dwc_ep_in_cancel(usbd_dev, ep);
 			REBASE(OTG_DIEPTSIZ(ep)) = 0U;
 			/* Enable the endpoint but do not yet arm it as we've not yet got anything to send */
 			REBASE(OTG_DIEPCTL(ep)) = OTG_DIEPCTL0_SNAK | OTG_DIEPCTL0_USBAEP | OTG_DIEPCTLX_SD0PID |
@@ -122,6 +152,7 @@ void dwc_endpoints_reset(usbd_device *const usbd_dev)
 {
 	/* Start by resetting our FIFO setup state */
 	usbd_dev->fifo_mem_top = usbd_dev->fifo_mem_top_ep0;
+	usbd_dev->txfifo_allocated = 0U;
 
 	/*
 	 * Now loop through all endpoints and make sure we're NAK'ing and they're properly disabled
@@ -159,9 +190,15 @@ void dwc_ep_stall_set(usbd_device *const usbd_dev, const uint8_t endpoint_addres
 	const uint8_t dir = endpoint_address & 0x80U;
 	/* If the stall is for EP0, special-case to handle this correctly */
 	if (ep == 0U) {
-		/* Set/clear STALL on the IN side to properly communicate the condition back to the host */
+		/*
+		 * Set/clear STALL on both sides: a control transfer can fail in an OUT data stage as well as in an
+		 * IN data or status stage, and with only the IN side stalled an OUT data stage is NAKed for ever.
+		 * The core clears the OUT side's STALL itself when the next SETUP arrives (writing 0 to it has no
+		 * effect).
+		 */
 		if (stall) {
 			REBASE(OTG_DIEPCTL(ep)) |= OTG_DIEPCTL0_STALL;
+			REBASE(OTG_DOEPCTL(ep)) |= OTG_DOEPCTL0_STALL;
 		} else {
 			REBASE(OTG_DIEPCTL(ep)) &= ~OTG_DIEPCTL0_STALL;
 		}
@@ -233,22 +270,19 @@ uint16_t dwc_ep_write_packet(
 		return 0U;
 	}
 	/* If it's still enabled but being NAK'd, flush FIFO and reset */
-	if ((REBASE(OTG_DIEPCTL(ep)) & OTG_DIEPCTL0_EPENA) != 0U) {
-		dwc_flush_txfifo(usbd_dev, ep);
-		/* Disable the endpoint and wait for it to become actually disabled */
-		REBASE(OTG_DIEPCTL(ep)) |= OTG_DIEPCTL0_EPDIS;
-		while ((REBASE(OTG_DIEPINT(ep)) & OTG_DIEPINTX_EPDISD) == 0U)
-			continue;
-		REBASE(OTG_DIEPINT(ep)) = OTG_DIEPINTX_EPDISD;
-	}
+	if ((REBASE(OTG_DIEPCTL(ep)) & OTG_DIEPCTL0_EPENA) != 0U)
+		dwc_ep_in_cancel(usbd_dev, ep);
 
 	/* Configure the endpoint to accept the new packet */
 	if (ep == 0U)
 		REBASE(OTG_DIEPTSIZ0) = OTG_DIEPSIZ0_PKTCNT | (length & OTG_DIEPSIZ0_XFRSIZ_MASK);
 	else
 		REBASE(OTG_DIEPTSIZ(ep)) = OTG_DIEPSIZX_MCNT_1 | OTG_DIEPSIZX_PKTCNT(1) | (length & OTG_DIEPSIZX_XFRSIZ_MASK);
-	/* Arm the endpoint for send */
-	REBASE(OTG_DIEPCTL(ep)) |= OTG_DIEPCTL0_EPENA | OTG_DIEPCTL0_CNAK;
+	/* Arm the endpoint for send; isochronous endpoints send in the next frame */
+	uint32_t arm = OTG_DIEPCTL0_EPENA | OTG_DIEPCTL0_CNAK;
+	if (ep != 0U && (REBASE(OTG_DIEPCTL(ep)) & OTG_DIEPCTLX_EPTYP_MASK) == OTG_DIEPCTLX_EPTYP_ISO)
+		arm |= dwc_next_frame_parity(usbd_dev);
+	REBASE(OTG_DIEPCTL(ep)) |= arm;
 
 	/* Figure out how many bytes can be written as u32 chunks */
 	const size_t aligned_length = length & ~3U;
@@ -326,6 +360,17 @@ uint16_t dwc_ep_read_packet(
 	return count;
 }
 
+/* Drop the packet an enabled IN endpoint holds: flush its FIFO and disable it */
+static void dwc_ep_in_cancel(usbd_device *const usbd_dev, const uint8_t ep)
+{
+	dwc_flush_txfifo(usbd_dev, ep);
+	/* Disable the endpoint and wait for it to become actually disabled */
+	REBASE(OTG_DIEPCTL(ep)) |= OTG_DIEPCTL0_EPDIS;
+	while ((REBASE(OTG_DIEPINT(ep)) & OTG_DIEPINTX_EPDISD) == 0U)
+		continue;
+	REBASE(OTG_DIEPINT(ep)) = OTG_DIEPINTX_EPDISD;
+}
+
 static void dwc_flush_txfifo(usbd_device *const usbd_dev, const uint8_t ep)
 {
 	/* Mark the endpoint to NAK and wait for it to become active */
@@ -374,8 +419,15 @@ void dwc_poll(usbd_device *const usbd_dev)
 	 */
 	if (status & OTG_GINTSTS_IEPINT) {
 		for (size_t ep = 0U; ep < ENDPOINT_COUNT; ++ep) {
+			/*
+			 * Clear the notifications on this endpoint that we are about to act on, and only those: one
+			 * that comes after reading them (a packet sent meanwhile) stays set for the next poll rather
+			 * than being lost, which would leave the endpoint waiting for a completion for ever.
+			 */
+			const uint32_t flags = REBASE(OTG_DIEPINT(ep));
+			REBASE(OTG_DIEPINT(ep)) = flags;
 			/* If this endpoint has a completion, process it */
-			if (REBASE(OTG_DIEPINT(ep)) & OTG_DIEPINTX_XFRC) {
+			if (flags & OTG_DIEPINTX_XFRC) {
 				/* Mark the endpoint for NAK so we don't cause a protocol error */
 				REBASE(OTG_DIEPCTL(ep)) |= OTG_DIEPCTL0_SNAK;
 				/* Call any callback that might be available */
@@ -383,8 +435,6 @@ void dwc_poll(usbd_device *const usbd_dev)
 					usbd_dev->user_callback_ctr[ep][USB_TRANSACTION_IN](usbd_dev, ep);
 				}
 			}
-			/* Clear any and all interrupt notifications on this endpoint */
-			REBASE(OTG_DIEPINT(ep)) = REBASE(OTG_DIEPINT(ep));
 		}
 	}
 
@@ -429,8 +479,11 @@ void dwc_poll(usbd_device *const usbd_dev)
 		/* If this is for a completion, re-arm the endpoint, preserving ACK state */
 		if (phase == OTG_GRXSTSP_PKTSTS_SETUP_COMP || phase == OTG_GRXSTSP_PKTSTS_OUT_COMP) {
 			REBASE(OTG_DOEPTSIZ(ep)) = usbd_dev->doeptsiz[ep];
-			REBASE(OTG_DOEPCTL(ep)) |=
-				OTG_DOEPCTL0_EPENA | (usbd_dev->force_nak[ep] ? OTG_DOEPCTL0_SNAK : OTG_DOEPCTL0_CNAK);
+			uint32_t arm = OTG_DOEPCTL0_EPENA | (usbd_dev->force_nak[ep] ? OTG_DOEPCTL0_SNAK : OTG_DOEPCTL0_CNAK);
+			/* Isochronous endpoints receive in the next frame */
+			if (ep != 0U && (REBASE(OTG_DOEPCTL(ep)) & OTG_DOEPCTLX_EPTYP_MASK) == OTG_DOEPCTLX_EPTYP_ISO)
+				arm |= dwc_next_frame_parity(usbd_dev);
+			REBASE(OTG_DOEPCTL(ep)) |= arm;
 		}
 	}
 
@@ -451,6 +504,21 @@ void dwc_poll(usbd_device *const usbd_dev)
 			endpoints_mask >>= 1U;
 			++ep;
 		}
+	}
+
+	/*
+	 * An isochronous OUT endpoint received nothing in the frame just ended: it is armed for a frame
+	 * parity the host isn't using (it was enabled at some earlier frame). Arm it for the other one, the
+	 * next frame's, so the next packet isn't dropped.
+	 */
+	if (status & OTG_GINTSTS_INCOMPISOOUT) {
+		for (size_t ep = 1U; ep < ENDPOINT_COUNT; ++ep) {
+			const uint32_t ctl = REBASE(OTG_DOEPCTL(ep));
+			if ((ctl & OTG_DOEPCTLX_EPTYP_MASK) == OTG_DOEPCTLX_EPTYP_ISO && (ctl & OTG_DOEPCTL0_EPENA))
+				REBASE(OTG_DOEPCTL(ep)) =
+					ctl | ((ctl & OTG_DOEPCTLX_EONUM) ? OTG_DOEPCTLX_SEVNFRM : OTG_DOEPCTLX_SODDFRM);
+		}
+		REBASE(OTG_GINTSTS) = OTG_GINTSTS_INCOMPISOOUT;
 	}
 
 	/* Process suspend and wakeup interrupts */

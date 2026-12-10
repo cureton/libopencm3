@@ -143,7 +143,8 @@ static enum usbd_request_return_codes microsoft_os_get_descriptor_set(usbd_devic
 	for (size_t i = 0; i < usbd_dev->num_microsoft_os_descriptor_sets; ++i) {
 		if (sets[i].vendor_code == req->bRequest) {
 			*buf = usbd_dev->ctrl_buf;
-			*len = build_descriptor_set(&sets[i], *buf, *len);
+			/* Built in the control buffer: no more than it holds */
+			*len = build_descriptor_set(&sets[i], *buf, MIN(*len, usbd_dev->ctrl_buf_len));
 			return USBD_REQ_HANDLED;
 		}
 	}
