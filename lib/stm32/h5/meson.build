@@ -55,6 +55,7 @@ libstm32h5 = static_library(
 	'opencm3_stm32h5',
 	[
 		libstm32h5_sources,
+		libstm32_crc_v2_sources,
 		libstm32_crs_sources,
 		libstm32_desig_v1_sources,
 		libstm32_flash_sources,

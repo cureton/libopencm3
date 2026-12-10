@@ -35,6 +35,7 @@ TGT_CFLAGS	+= $(STANDARD_FLAGS)
 
 ARFLAGS		= rcs
 
+OBJS += crc_common_all.o crc_v2.o
 OBJS += crs_common_all.o
 OBJS += desig_common_all.o desig_common_v1.o
 OBJS += flash_common_all.o flash.o
