@@ -167,6 +167,13 @@ static void usb_control_setup_read(usbd_device *usbd_dev, struct usb_setup_data 
 	usbd_dev->control_state.ctrl_len = req->wLength;
 
 	if (usb_control_request_dispatch(usbd_dev, req) != USBD_REQ_NOTSUPP) {
+		/*
+		 * Never send more than the host asked for: a handler may set *len to the size of its data
+		 * (e.g. a descriptor) rather than the smaller of that and the *len it was given.
+		 */
+		if (usbd_dev->control_state.ctrl_len > req->wLength) {
+			usbd_dev->control_state.ctrl_len = req->wLength;
+		}
 		if (req->wLength) {
 			usbd_dev->control_state.needs_zlp =
 				needs_zlp(usbd_dev->control_state.ctrl_len, req->wLength, usbd_dev->desc->bMaxPacketSize0);

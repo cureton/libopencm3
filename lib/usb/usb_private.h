@@ -42,6 +42,7 @@ LGPL License Terms @ref lgpl_license
 #define MAX_USER_SET_CONFIG_CALLBACK 4U
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
 
 /*
  * The max number of endpoints is core-dependant - for the F4 it's 4, for the H7 it's 8,
@@ -122,6 +123,8 @@ struct _usbd_device {
 
 	uint16_t fifo_mem_top;
 	uint16_t fifo_mem_top_ep0;
+	/* IN endpoints given TX FIFO space since the last reset (bit per endpoint) */
+	uint16_t txfifo_allocated;
 	uint8_t force_nak[ENDPOINT_COUNT];
 	/*
 	 * We keep a backup copy of the out endpoint size registers to restore

@@ -265,6 +265,8 @@
 
 /* OTG device status register (OTG_DSTS) */
 #define OTG_DSTS_SUSPSTS	(1U << 0U)
+#define OTG_DSTS_FNSOF_SHIFT	8U
+#define OTG_DSTS_FNSOF_MASK	(0x3fffU << OTG_DSTS_FNSOF_SHIFT)
 
 /* OTG Device IN Endpoint Common Interrupt Mask Register (OTG_DIEPMSK) */
 /* Bits 31:10 - Reserved */
@@ -315,6 +317,11 @@
 
 /* OTG Device IN Endpoint X Control Register (OTG_DIEPCTLX) */
 #define OTG_DIEPCTLX_EPTYP_SHIFT	18U
+#define OTG_DIEPCTLX_EPTYP_MASK		(0x3U << 18U)
+#define OTG_DIEPCTLX_EPTYP_ISO		(0x1U << 18U)
+/* Isochronous endpoints: send in an even or odd frame (SD0PID/SD1PID otherwise) */
+#define OTG_DIEPCTLX_SEVNFRM		(1U << 28U)
+#define OTG_DIEPCTLX_SODDFRM		(1U << 29U)
 #define OTG_DIEPCTLX_TXFNUM_SHIFT	22U
 #define OTG_DIEPCTLX_MPSIZ_MASK     (0x000007ffU)
 
@@ -342,6 +349,13 @@
 #define OTG_DOEPCTLX_SD1PID			(1U << 29U)
 #define OTG_DOEPCTLX_SD0PID			(1U << 28U)
 #define OTG_DOEPCTLX_EPTYP_SHIFT	18U
+#define OTG_DOEPCTLX_EPTYP_MASK		(0x3U << 18U)
+#define OTG_DOEPCTLX_EPTYP_ISO		(0x1U << 18U)
+/* Isochronous endpoints: receive in an even or odd frame (SD0PID/SD1PID otherwise) */
+#define OTG_DOEPCTLX_SEVNFRM		(1U << 28U)
+#define OTG_DOEPCTLX_SODDFRM		(1U << 29U)
+/* Isochronous endpoints: the frame parity set, 1 odd (DPID otherwise) */
+#define OTG_DOEPCTLX_EONUM		(1U << 16U)
 #define OTG_DOEPCTLX_MPSIZ_MASK		(0x000007ffU)
 
 /* OTG Device IN Endpoint Interrupt Register (OTG_DIEPINTx) */

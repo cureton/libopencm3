@@ -211,17 +211,22 @@ static enum usbd_request_return_codes usb_standard_get_descriptor(
 		*len = MIN(*len, usbd_dev->desc->bLength);
 		return USBD_REQ_HANDLED;
 	case USB_DT_CONFIGURATION:
+		if (descr_idx >= usbd_dev->desc->bNumConfigurations)
+			return USBD_REQ_NOTSUPP;
 		*buf = usbd_dev->ctrl_buf;
-		*len = build_config_descriptor(usbd_dev, descr_idx, *buf, *len);
+		/* Built in the control buffer: no more than it holds */
+		*len = build_config_descriptor(usbd_dev, descr_idx, *buf, MIN(*len, usbd_dev->ctrl_buf_len));
 		return USBD_REQ_HANDLED;
 	case USB_DT_BOS:
 		if (!usbd_dev->bos || descr_idx != 0)
 			return USBD_REQ_NOTSUPP;
 		*buf = usbd_dev->ctrl_buf;
-		*len = build_bos_descriptor(usbd_dev, *buf, *len);
+		*len = build_bos_descriptor(usbd_dev, *buf, MIN(*len, usbd_dev->ctrl_buf_len));
 		return *len ? USBD_REQ_HANDLED : USBD_REQ_NOTSUPP;
 	case USB_DT_STRING:
 		sd = (struct usb_string_descriptor *)usbd_dev->ctrl_buf;
+		/* Built in the control buffer: no more than it holds */
+		*len = MIN(*len, usbd_dev->ctrl_buf_len);
 
 		if (descr_idx == 0) {
 			/* Send sane Language ID descriptor... */
@@ -381,10 +386,16 @@ static enum usbd_request_return_codes usb_standard_get_configuration(
 static enum usbd_request_return_codes usb_standard_set_interface(
 	usbd_device *usbd_dev, struct usb_setup_data *req, uint8_t **buf, uint16_t *len)
 {
-	const struct usb_config_descriptor *cfx = &usbd_dev->config[usbd_dev->current_config - 1];
+	const struct usb_config_descriptor *cfx;
 	const struct usb_interface *iface;
 
 	(void)buf;
+
+	/* Only in the configured state: no configuration, no interfaces */
+	if (usbd_dev->current_config == 0) {
+		return USBD_REQ_NOTSUPP;
+	}
+	cfx = &usbd_dev->config[usbd_dev->current_config - 1];
 
 	if (req->wIndex >= cfx->bNumInterfaces) {
 		return USBD_REQ_NOTSUPP;
@@ -415,7 +426,13 @@ static enum usbd_request_return_codes usb_standard_get_interface(
 	usbd_device *usbd_dev, struct usb_setup_data *req, uint8_t **buf, uint16_t *len)
 {
 	uint8_t *cur_altsetting;
-	const struct usb_config_descriptor *cfx = &usbd_dev->config[usbd_dev->current_config - 1];
+	const struct usb_config_descriptor *cfx;
+
+	/* Only in the configured state: no configuration, no interfaces */
+	if (usbd_dev->current_config == 0) {
+		return USBD_REQ_NOTSUPP;
+	}
+	cfx = &usbd_dev->config[usbd_dev->current_config - 1];
 
 	if (req->wIndex >= cfx->bNumInterfaces) {
 		return USBD_REQ_NOTSUPP;

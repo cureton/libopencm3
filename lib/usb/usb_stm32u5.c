@@ -83,7 +83,8 @@ static usbd_device *stm32u5_usbd_init(void)
 	 * enumeration done, IN endpoint interrupts, amd wake-up detected
 	 */
 	OTG_FS_GINTMSK = OTG_GINTMSK_RXFLVLM | OTG_GINTMSK_USBSUSPM | OTG_GINTMSK_USBRST | OTG_GINTMSK_ENUMDNEM |
-		OTG_GINTMSK_IEPINT | OTG_GINTMSK_OEPINT | OTG_GINTMSK_WUIM;
+		OTG_GINTMSK_IEPINT | OTG_GINTMSK_OEPINT | OTG_GINTMSK_WUIM |
+		OTG_GINTMSK_IPXFRM;
 
 	/* Set up to operate as a USB FS device, resetting any other bits including device address */
 	OTG_FS_DCFG &= ~(OTG_DCFG_ERRATIM | OTG_DCFG_PFIVL | OTG_DCFG_DAD | OTG_DCFG_NZLSOHSK);
